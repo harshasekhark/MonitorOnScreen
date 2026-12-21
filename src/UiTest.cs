@@ -57,6 +57,10 @@ namespace MonitorOnScreen
         {
             var folder = Path.Combine(Path.GetTempPath(), "MonitorOnScreen-uitest-" + Guid.NewGuid().ToString("N"));
             Settings.FolderOverride = folder;
+            // Park the pointer away from the test windows: hovering changes what they do.
+            var pointer = System.Windows.Forms.Cursor.Position;
+            var screen = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            System.Windows.Forms.Cursor.Position = new System.Drawing.Point(screen.Width / 2, screen.Height / 2);
             try
             {
                 Placement();
@@ -66,6 +70,7 @@ namespace MonitorOnScreen
             catch (Exception e) { Check(false, "no unexpected errors: " + e); }
             finally
             {
+                System.Windows.Forms.Cursor.Position = pointer;
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
             }
             Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
@@ -94,8 +99,8 @@ namespace MonitorOnScreen
                             && w.Top + w.Height <= area.Bottom + 1,
                             names[i] + ": " + (settingsPage ? "settings" : "details") + " stay on screen");
                         widget.Collapse();
+                        Pump(500);
                     }
-                    Pump(100);
                     Check(w.Width == 64 && Math.Abs(w.Left - corners[i].X) < 1 && Math.Abs(w.Top - corners[i].Y) < 1,
                         names[i] + ": collapses back to the same spot");
                     w.Close();
@@ -117,7 +122,6 @@ namespace MonitorOnScreen
                 ((Slider)w.FindName("OpacitySlider")).Value = 40;
                 Check(Math.Abs(w.Opacity - 0.4) < 0.001, "transparency slider changes the window");
                 widget.ShowSettings(false);
-                widget.Expand();
                 ((Slider)w.FindName("MinutesSlider")).Value = 45;
                 Check(settings.LockMinutes == 45, "lock time slider works");
 
@@ -134,6 +138,21 @@ namespace MonitorOnScreen
                     count++;
                 }
                 Check(all && count == IconArt.Choices.Count, "all " + count + " built-in icons can be chosen");
+                var panel = (Border)w.FindName("Panel");
+                ((Button)w.FindName("MinimizeButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Pump(60);
+                Check(panel.Visibility == Visibility.Visible && panel.Opacity < 1 || panel.HasAnimatedProperties, "closing is animated");
+                Pump(500);
+                Check(!widget.IsExpanded && w.Width == 64 && w.IsVisible, "minimize leaves the icon on screen");
+
+                widget.Expand();
+                Pump(60);
+                widget.Collapse();
+                Pump(40);
+                widget.Expand();      // pointer comes back half way through closing
+                Pump(500);
+                Check(widget.IsExpanded && panel.Visibility == Visibility.Visible && panel.Opacity == 1
+                    && w.Width == 320, "coming back while it closes opens it again");
                 w.Close();
             }
         }

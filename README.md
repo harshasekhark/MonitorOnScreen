@@ -9,12 +9,22 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 .\bin\MonitorOnScreen.exe
 ```
 
+## Install
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1              # install, start now and at every sign-in
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall   # remove
+```
+
+It goes to `%LOCALAPPDATA%\Programs\MonitorOnScreen`, with a Start menu entry. No administrator rights needed.
+
 ## Use
 
 - **Hover** to expand, move away to collapse.
 - **Drag** it anywhere. The position is remembered.
 - **⚙** opens settings: transparency, always on top, start with Windows, lock duration.
-- **✕** exits. The tray icon also has lock, unlock, reset position and exit.
+- **—** minimizes back to the icon.
+- **✕** closes the app; reopen it from the Start menu. The tray icon has open, lock, unlock, reset position and exit.
 
 ## Icon
 

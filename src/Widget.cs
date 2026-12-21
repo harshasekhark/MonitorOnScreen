@@ -4,6 +4,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -16,10 +17,11 @@ namespace MonitorOnScreen
         const double IconSize = 64;
         const double PanelWidth = 320;
         const double UnlockHoldSeconds = 2;
+        const int OpenMilliseconds = 240, CloseMilliseconds = 170;
 
         public readonly Window Window;
         public KeyboardLock Keyboard { get { return keyboard; } }
-        public bool IsExpanded { get { return expanded; } }
+        public bool IsExpanded { get { return expanded && !closing; } }
         readonly Settings settings;
         readonly KeyboardLock keyboard = new KeyboardLock();
         readonly DispatcherTimer second = new DispatcherTimer();
@@ -32,6 +34,8 @@ namespace MonitorOnScreen
 
         Point anchor;            // top-left corner of the collapsed icon
         bool expanded, dragging, choosingFile, alignRight, alignBottom;
+        bool closing, keepMinimized;
+        int animation;           // lets a newer animation cancel the end step of an older one
 
         public Widget(Settings settings)
         {
@@ -64,10 +68,11 @@ namespace MonitorOnScreen
                 collapse.Stop();
                 Collapse();
             };
-            Window.MouseEnter += (s, e) => { collapse.Stop(); Expand(); };
-            Window.MouseLeave += (s, e) => collapse.Start();
+            Window.MouseEnter += (s, e) => { collapse.Stop(); if (!keepMinimized) Expand(); };
+            Window.MouseLeave += (s, e) => { if (!closing) keepMinimized = false; collapse.Start(); };
             Window.MouseLeftButtonDown += Drag;
 
+            Find<Button>("MinimizeButton").Click += (s, e) => Minimize();
             Find<Button>("CloseButton").Click += (s, e) => Window.Close();
             Find<Button>("SettingsButton").Click += (s, e) => ShowSettings(Find<StackPanel>("SettingsPanel").Visibility != Visibility.Visible);
 
@@ -198,6 +203,8 @@ namespace MonitorOnScreen
 
             tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "MonitorOnScreen", Visible = true };
             var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("Open", null, (s, e) => { keepMinimized = false; Expand(); });
+            tray.DoubleClick += (s, e) => { keepMinimized = false; Expand(); };
             menu.Items.Add("Lock keyboard", null, (s, e) => Lock());
             menu.Items.Add("Unlock keyboard", null, (s, e) => Unlock());
             menu.Items.Add("Bring widget back to corner", null, (s, e) => ResetPosition());
@@ -234,6 +241,11 @@ namespace MonitorOnScreen
                     : new Point(Window.Left, Window.Top);
                 SavePosition();
             }
+            else if (!expanded || closing)
+            {
+                keepMinimized = false;   // a click on the icon opens it again
+                Expand();
+            }
         }
 
         void SavePosition()
@@ -245,7 +257,7 @@ namespace MonitorOnScreen
 
         void ResetPosition()
         {
-            Collapse();
+            FinishCollapse();
             var area = SystemParameters.WorkArea;
             anchor = new Point(area.Right - IconSize - 20, area.Top + 80);
             Window.Left = anchor.X;
@@ -267,15 +279,43 @@ namespace MonitorOnScreen
 
         public void Expand()
         {
-            if (expanded) return;
+            var panel = Find<Border>("Panel");
+            if (expanded)
+            {
+                if (closing) { closing = false; Animate(panel, true, null); }
+                return;
+            }
             expanded = true;
             var area = WorkAreaAt(anchor);
             alignRight = anchor.X + IconSize / 2 > area.Left + area.Width / 2;
             alignBottom = anchor.Y + IconSize / 2 > area.Top + area.Height / 2;
             Find<Border>("Icon").Visibility = Visibility.Collapsed;
-            Find<Border>("Panel").Visibility = Visibility.Visible;
+            panel.Visibility = Visibility.Visible;
+            panel.Opacity = 0;       // nothing is drawn until the animation starts
             Resize();
             ApplyOpacity();
+            Animate(panel, true, null);
+        }
+
+        // Grows or shrinks an element out of the corner where the icon sits.
+        void Animate(FrameworkElement element, bool show, Action done)
+        {
+            int mine = ++animation;
+            var scale = element.RenderTransform as ScaleTransform;
+            if (scale == null || scale.IsFrozen) element.RenderTransform = scale = new ScaleTransform(1, 1);
+            element.RenderTransformOrigin = new Point(alignRight ? 1 : 0, alignBottom ? 1 : 0);
+
+            var time = TimeSpan.FromMilliseconds(show ? OpenMilliseconds : CloseMilliseconds);
+            var ease = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn };
+            var fade = new DoubleAnimation(show ? 0 : 1, show ? 1 : 0, time) { EasingFunction = ease };
+            var grow = new DoubleAnimation(show ? 0.82 : 1, show ? 1 : 0.82, time) { EasingFunction = ease };
+            fade.Completed += (s, e) => { if (mine == animation && done != null) done(); };
+
+            element.Opacity = show ? 1 : 0;   // the value that stays after the animation
+            fade.FillBehavior = grow.FillBehavior = FillBehavior.Stop;
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
         }
 
         void Resize()
@@ -294,17 +334,42 @@ namespace MonitorOnScreen
 
         public void Collapse()
         {
+            if (!expanded || closing) return;
+            closing = true;
+            Animate(Find<Border>("Panel"), false, FinishCollapse);
+        }
+
+        // Stays small even while the pointer is still on top of it.
+        public void Minimize()
+        {
+            keepMinimized = true;
+            Collapse();
+        }
+
+        void FinishCollapse()
+        {
             if (!expanded) return;
-            expanded = false;
+            expanded = closing = false;
             ShowSettings(false);
             settings.Save();
+            var icon = Find<Border>("Icon");
             Find<Border>("Panel").Visibility = Visibility.Collapsed;
-            Find<Border>("Icon").Visibility = Visibility.Visible;
+            icon.Visibility = Visibility.Visible;
             Window.Width = IconSize;
             Window.Height = IconSize;
             Window.Left = anchor.X;
             Window.Top = anchor.Y;
             ApplyOpacity();
+            if (keepMinimized && !PointerOver(new Rect(anchor.X, anchor.Y, IconSize, IconSize))) keepMinimized = false;
+            Animate(icon, true, null);
+        }
+
+        bool PointerOver(Rect area)
+        {
+            var source = PresentationSource.FromVisual(Window);
+            if (source == null) return false;
+            var pixel = Forms.Cursor.Position;
+            return area.Contains(source.CompositionTarget.TransformFromDevice.Transform(new Point(pixel.X, pixel.Y)));
         }
 
         public void ShowSettings(bool show)
