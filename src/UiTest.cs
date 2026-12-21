@@ -1,0 +1,191 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace MonitorOnScreen
+{
+    // Drives the real window and keyboard hook. It locks the keyboard for a few seconds while it runs.
+    static class UiTest
+    {
+        [DllImport("user32.dll")]
+        static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+        [DllImport("user32.dll")]
+        static extern short GetAsyncKeyState(int key);
+
+        const byte F24 = 0x87;      // a key that does nothing
+        static int failures;
+
+        static void Check(bool ok, string name)
+        {
+            Console.WriteLine((ok ? "PASS " : "FAIL ") + name);
+            if (!ok) failures++;
+        }
+
+        // Keeps the window and the hook running while the test waits.
+        static void Pump(int milliseconds)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+            timer.Tick += (s, e) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+
+        static void Send(byte key, bool down)
+        {
+            var thread = new Thread(() => keybd_event(key, 0, down ? 0u : 2u, UIntPtr.Zero));
+            thread.Start();
+            Pump(150);
+        }
+
+        static bool KeyArrives()
+        {
+            Send(F24, true);
+            bool arrived = (GetAsyncKeyState(F24) & 0x8000) != 0;
+            Send(F24, false);
+            return arrived;
+        }
+
+        public static int Run()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "MonitorOnScreen-uitest-" + Guid.NewGuid().ToString("N"));
+            Settings.FolderOverride = folder;
+            try
+            {
+                Placement();
+                Controls();
+                Lock();
+            }
+            catch (Exception e) { Check(false, "no unexpected errors: " + e); }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+            Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
+            return failures == 0 ? 0 : 1;
+        }
+
+        static void Placement()
+        {
+            var area = SystemParameters.WorkArea;
+            var corners = new[] {
+                new Point(area.Left, area.Top), new Point(area.Right - 64, area.Top),
+                new Point(area.Left, area.Bottom - 64), new Point(area.Right - 64, area.Bottom - 64) };
+            var names = new[] { "top left", "top right", "bottom left", "bottom right" };
+            for (int i = 0; i < 4; i++)
+            {
+                using (var widget = new Widget(new Settings { Left = corners[i].X, Top = corners[i].Y }))
+                {
+                    var w = widget.Window;
+                    w.Show();
+                    foreach (bool settingsPage in new[] { false, true })
+                    {
+                        widget.Expand();
+                        widget.ShowSettings(settingsPage);
+                        Pump(100);
+                        Check(w.Left >= area.Left - 1 && w.Top >= area.Top - 1 && w.Left + w.Width <= area.Right + 1
+                            && w.Top + w.Height <= area.Bottom + 1,
+                            names[i] + ": " + (settingsPage ? "settings" : "details") + " stay on screen");
+                        widget.Collapse();
+                    }
+                    Pump(100);
+                    Check(w.Width == 64 && Math.Abs(w.Left - corners[i].X) < 1 && Math.Abs(w.Top - corners[i].Y) < 1,
+                        names[i] + ": collapses back to the same spot");
+                    w.Close();
+                }
+            }
+        }
+
+        static void Controls()
+        {
+            var settings = new Settings();
+            using (var widget = new Widget(settings))
+            {
+                var w = widget.Window;
+                w.Show();
+                widget.Expand();
+                widget.ShowSettings(true);
+                Pump(100);
+
+                ((Slider)w.FindName("OpacitySlider")).Value = 40;
+                Check(Math.Abs(w.Opacity - 0.4) < 0.001, "transparency slider changes the window");
+                widget.ShowSettings(false);
+                widget.Expand();
+                ((Slider)w.FindName("MinutesSlider")).Value = 45;
+                Check(settings.LockMinutes == 45, "lock time slider works");
+
+                var glyph = (TextBlock)w.FindName("IconGlyph");
+                int count = 0;
+                bool all = true;
+                foreach (Button button in ((WrapPanel)w.FindName("IconList")).Children)
+                {
+                    button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    var name = (string)button.Tag;
+                    all = all && settings.IconStyle == name
+                        && glyph.Visibility == (name == "ram" ? Visibility.Collapsed : Visibility.Visible)
+                        && glyph.Text == IconArt.Choices[name];
+                    count++;
+                }
+                Check(all && count == IconArt.Choices.Count, "all " + count + " built-in icons can be chosen");
+                w.Close();
+            }
+        }
+
+        static void Mouse_(Button button, RoutedEvent routed)
+        {
+            button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = routed });
+        }
+
+        static void Lock()
+        {
+            var settings = new Settings();
+            using (var widget = new Widget(settings))
+            {
+                var w = widget.Window;
+                w.Show();
+                widget.Start();
+                widget.Expand();
+                var button = (Button)w.FindName("LockButton");
+                Action click = () => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+                Check(KeyArrives(), "keys arrive while unlocked");
+                click();
+                Check(widget.Keyboard.Locked, "button locks the keyboard");
+                Check(!KeyArrives(), "keys are blocked while locked");
+                Check(widget.Keyboard.Remaining.TotalMinutes > 29, "countdown starts at 30 minutes");
+
+                Mouse_(button, UIElement.PreviewMouseLeftButtonDownEvent);
+                Pump(800);
+                Mouse_(button, UIElement.PreviewMouseLeftButtonUpEvent);
+                click();
+                Pump(1600);
+                Check(widget.Keyboard.Locked, "a short tap does not unlock");
+
+                Mouse_(button, UIElement.PreviewMouseLeftButtonDownEvent);
+                Pump(2600);
+                Mouse_(button, UIElement.PreviewMouseLeftButtonUpEvent);
+                click();
+                Check(!widget.Keyboard.Locked, "holding 2 seconds unlocks and stays unlocked");
+                Check(KeyArrives(), "keys arrive again after unlocking");
+
+                click();
+                Send(0xA2, true); Send(0xA4, true); Send(0x55, true);
+                Send(0x55, false); Send(0xA4, false); Send(0xA2, false);
+                Check(!widget.Keyboard.Locked, "Ctrl+Alt+U unlocks");
+
+                widget.Keyboard.Lock(0);    // time already up
+                Pump(1800);
+                Check(!widget.Keyboard.Locked, "unlocks by itself when the time is up");
+                Check(KeyArrives(), "keys arrive after the automatic unlock");
+                w.Close();
+            }
+        }
+    }
+}

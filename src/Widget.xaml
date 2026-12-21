@@ -1,0 +1,122 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MonitorOnScreen" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" Width="64" Height="64"
+        FontFamily="Segoe UI" FontSize="12" Foreground="#E8ECF2" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#E8ECF2"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style x:Key="Heading" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#8FB8FF"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,9,0,2"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style TargetType="ProgressBar">
+      <Setter Property="Height" Value="4"/>
+      <Setter Property="Maximum" Value="100"/>
+      <Setter Property="Margin" Value="0,3,0,0"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="#333B4A"/>
+      <Setter Property="Foreground" Value="#4F8DF7"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Background" Value="#2F3848"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="box" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="box" Property="Opacity" Value="0.82"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#E8ECF2"/>
+      <Setter Property="Margin" Value="0,5,0,0"/>
+    </Style>
+  </Window.Resources>
+
+  <Grid x:Name="Root">
+    <Border x:Name="Icon" Width="64" Height="64" CornerRadius="32" Background="#1B202B"
+            BorderBrush="#4F8DF7" BorderThickness="3" Cursor="SizeAll">
+      <Grid>
+        <Ellipse x:Name="IconPhoto" Width="58" Height="58" Visibility="Collapsed"/>
+        <TextBlock x:Name="IconGlyph" FontFamily="Segoe MDL2 Assets" FontSize="26" Margin="0,0,0,6"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+        <Border x:Name="IconShade" CornerRadius="7" Padding="5,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel>
+            <TextBlock x:Name="IconTop" Text="RAM" FontSize="9" Foreground="#9AA6B8" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="IconValue" Text="--" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <Border x:Name="Panel" Width="320" Visibility="Collapsed" CornerRadius="12" Background="#1B202B"
+            BorderBrush="#39435A" BorderThickness="1" Padding="14,10,14,14" VerticalAlignment="Top">
+      <StackPanel>
+        <DockPanel>
+          <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="✕" ToolTip="Exit" Padding="8,3" Margin="6,0,0,0"/>
+          <Button x:Name="SettingsButton" DockPanel.Dock="Right" Content="⚙" ToolTip="Settings" Padding="8,3"/>
+          <TextBlock Text="MonitorOnScreen" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+        </DockPanel>
+
+        <StackPanel x:Name="Stats">
+          <TextBlock Style="{StaticResource Heading}" Text="Memory"/>
+          <TextBlock x:Name="RamText"/>
+          <ProgressBar x:Name="RamBar"/>
+          <TextBlock x:Name="TopText" Foreground="#9AA6B8" Margin="0,3,0,0"/>
+
+          <TextBlock x:Name="CpuName" Style="{StaticResource Heading}" Text="CPU"/>
+          <TextBlock x:Name="CpuText"/>
+          <ProgressBar x:Name="CpuBar"/>
+          <TextBlock x:Name="CpuTempText" Margin="0,3,0,0" TextWrapping="Wrap"/>
+
+          <TextBlock x:Name="GpuName" Style="{StaticResource Heading}" Text="GPU"/>
+          <TextBlock x:Name="GpuText"/>
+          <ProgressBar x:Name="GpuBar"/>
+          <TextBlock x:Name="DedicatedText" Margin="0,3,0,0"/>
+          <ProgressBar x:Name="DedicatedBar"/>
+          <TextBlock x:Name="SharedText" Margin="0,3,0,0"/>
+          <ProgressBar x:Name="SharedBar"/>
+
+          <TextBlock Style="{StaticResource Heading}" Text="System"/>
+          <TextBlock x:Name="NetText"/>
+          <TextBlock x:Name="DiskText"/>
+          <TextBlock x:Name="UptimeText"/>
+        </StackPanel>
+
+        <StackPanel x:Name="SettingsPanel" Visibility="Collapsed">
+          <TextBlock Style="{StaticResource Heading}" Text="Icon"/>
+          <WrapPanel x:Name="IconList"/>
+          <Button x:Name="PhotoButton" Content="Upload my own photo..." Margin="0,6,0,0"/>
+          <CheckBox x:Name="RamOnIconBox" Content="Show RAM % on the icon"/>
+          <TextBlock Style="{StaticResource Heading}" Text="Transparency"/>
+          <TextBlock x:Name="OpacityText"/>
+          <Slider x:Name="OpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"/>
+          <CheckBox x:Name="SolidBox" Content="Fully solid while the mouse is over it"/>
+          <CheckBox x:Name="TopBox" Content="Always on top"/>
+          <CheckBox x:Name="StartupBox" Content="Start with Windows"/>
+          <TextBlock Style="{StaticResource Heading}" Text="Child lock"/>
+          <TextBlock x:Name="MinutesText"/>
+          <Slider x:Name="MinutesSlider" Minimum="5" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True"/>
+        </StackPanel>
+
+        <TextBlock x:Name="LockNote" Margin="0,10,0,0" Foreground="#FFC56B" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <Button x:Name="LockButton" Margin="0,10,0,0" Background="#2F6FE4" FontWeight="SemiBold"/>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>
