@@ -29,6 +29,7 @@ namespace MonitorOnScreen
         readonly DispatcherTimer hold = new DispatcherTimer();
         readonly ManualResetEvent stop = new ManualResetEvent(false);
         Forms.NotifyIcon tray;
+        readonly ImageBrush logoBrush = IconArt.Logo();
         ImageBrush photoBrush;   // read once, not on every clock tick
         double ramPercent = double.NaN;
 
@@ -126,7 +127,8 @@ namespace MonitorOnScreen
             var button = new Button {
                 Tag = name, Width = 36, Height = 32, Margin = new Thickness(0, 4, 4, 0), Padding = new Thickness(0),
                 ToolTip = name == "ram" ? "RAM percentage only" : name,
-                Content = glyph.Length == 0 ? (object)"%" : new TextBlock {
+                Content = name == "kid" ? new System.Windows.Shapes.Ellipse { Width = 24, Height = 24, Fill = logoBrush } :
+                    glyph.Length == 0 ? (object)"%" : new TextBlock {
                     Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16 }
             };
             button.Click += (s, e) => { settings.IconStyle = name; UpdateIcon(); };
@@ -166,7 +168,8 @@ namespace MonitorOnScreen
             var glyph = Find<TextBlock>("IconGlyph");
             var shade = Find<Border>("IconShade");
 
-            ImageBrush picture = settings.IconStyle == "photo" ? photoBrush : null;
+            ImageBrush picture = settings.IconStyle == "photo" ? photoBrush
+                : settings.IconStyle == "kid" ? logoBrush : null;
             string symbol;
             if (!IconArt.Choices.TryGetValue(settings.IconStyle, out symbol)) symbol = "";
 
@@ -201,7 +204,7 @@ namespace MonitorOnScreen
         {
             second.Start();
 
-            tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "MonitorOnScreen", Visible = true };
+            tray = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Text = "MonitorOnScreen", Visible = true };
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Open", null, (s, e) => { keepMinimized = false; Expand(); });
             tray.DoubleClick += (s, e) => { keepMinimized = false; Expand(); };

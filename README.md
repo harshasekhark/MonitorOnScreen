@@ -28,7 +28,7 @@ It goes to `%LOCALAPPDATA%\Programs\MonitorOnScreen`, with a Start menu entry. N
 
 ## Icon
 
-In settings, pick a built-in icon or **Upload my own photo** (PNG, JPG, BMP or GIF). The photo is copied to
+The default is the kid logo (drawn by `assets/make-logo.ps1`). In settings, pick another built-in icon or **Upload my own photo** (PNG, JPG, BMP or GIF). The photo is copied to
 `%APPDATA%\MonitorOnScreen`. Untick **Show RAM % on the icon** to see only the picture.
 
 ## Child lock

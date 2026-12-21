@@ -13,7 +13,7 @@ namespace MonitorOnScreen
         public int LockMinutes = 30;
         public double Left = double.NaN;
         public double Top = double.NaN;
-        public string IconStyle = "ram";      // "ram", "photo" or the name of a built-in icon
+        public string IconStyle = "kid";      // "kid", "ram", "photo" or the name of a built-in icon
         public bool RamOnIcon = true;
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

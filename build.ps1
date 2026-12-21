@@ -10,7 +10,8 @@ $references = 'System.dll', 'System.Core.dll', 'System.Xaml.dll', 'System.Drawin
     ForEach-Object { "/reference:$framework\$_" }
 
 & "$framework\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
-    "/out:$root\bin\MonitorOnScreen.exe" "/resource:$root\src\Widget.xaml,Widget.xaml" $references `
+    "/out:$root\bin\MonitorOnScreen.exe" "/resource:$root\src\Widget.xaml,Widget.xaml" "/resource:$root\assets\logo.png,logo.png" `
+    "/win32icon:$root\assets\app.ico" $references `
     (Get-ChildItem "$root\src\*.cs").FullName
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 Write-Output "Built $root\bin\MonitorOnScreen.exe"

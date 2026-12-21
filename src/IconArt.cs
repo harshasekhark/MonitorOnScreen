@@ -11,6 +11,7 @@ namespace MonitorOnScreen
         // Built-in icons come from the Segoe MDL2 Assets font that is part of Windows.
         public static readonly Dictionary<string, string> Choices = new Dictionary<string, string>
         {
+            { "kid", "" },     // the app logo
             { "ram", "" },
             { "computer", "\uE7F4" },
             { "laptop", "\uE7F8" },
@@ -28,6 +29,19 @@ namespace MonitorOnScreen
             { "smile", "\uE76E" },
             { "shield", "\uEA18" }
         };
+
+        public static ImageBrush Logo()
+        {
+            var image = new BitmapImage();
+            using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"))
+            {
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.StreamSource = stream;
+                image.EndInit();
+            }
+            return new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+        }
 
         // Keeps a small copy, so the icon still works if the original file is moved or deleted.
         public static void SavePhoto(string source, string target)

@@ -133,7 +133,7 @@ namespace MonitorOnScreen
                     button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     var name = (string)button.Tag;
                     all = all && settings.IconStyle == name
-                        && glyph.Visibility == (name == "ram" ? Visibility.Collapsed : Visibility.Visible)
+                        && glyph.Visibility == (name == "ram" || name == "kid" ? Visibility.Collapsed : Visibility.Visible)
                         && glyph.Text == IconArt.Choices[name];
                     count++;
                 }
