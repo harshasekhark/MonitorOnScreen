@@ -22,12 +22,25 @@ namespace MonitorOnScreen
 
         public static int Run()
         {
-            Check(KeyboardLock.ShouldBlock(true), "key presses are blocked while locked");
-            Check(!KeyboardLock.ShouldBlock(false), "key releases pass, so no key sticks");
+            Check(KeyboardLock.ShouldBlock(true, false), "key presses are blocked while locked");
+            Check(KeyboardLock.ShouldBlock(false, false), "key releases are blocked too, so a player cannot act on them");
+            Check(!KeyboardLock.ShouldBlock(false, true), "release of a key held at lock time passes, so it cannot stick");
             Check(KeyboardLock.IsUnlockCombo(0x55, true, true), "Ctrl+Alt+U unlocks");
             Check(!KeyboardLock.IsUnlockCombo(0x55, true, false), "Ctrl+U does not unlock");
             using (var keyboard = new KeyboardLock())
                 Check(!keyboard.Locked && keyboard.Remaining == TimeSpan.Zero, "starts unlocked");
+
+            Check(Shortcuts.InputSize == 40, "keyboard input record has the 64-bit Windows size");
+            Check(Shortcuts.All.Length > 2 && Shortcuts.All[0].Label == "Ctrl+Win+\u2190" && Shortcuts.All[1].Label == "Ctrl+Win+\u2192",
+                "first two shortcuts are the desktop left and right arrows");
+            bool tidy = true;
+            foreach (var entry in Shortcuts.All) tidy &= entry.Keys.Length >= 2 && entry.Label.Length > 0 && entry.Description.Length > 0;
+            Check(tidy, "every shortcut has keys, a label and a hint");
+            Check(Shortcuts.IsExtended(0x25) && Shortcuts.IsExtended(0x5B) && !Shortcuts.IsExtended(0x09), "arrows and Win are extended keys");
+            int level;
+            bool muted;
+            Console.WriteLine("INFO volume " + (Volume.TryRead(out level, out muted) ? level + "%" + (muted ? " muted" : "") : "not available"));
+            Console.WriteLine("INFO brightness " + (Brightness.Read(Brightness.MonitorOf(IntPtr.Zero), out level) ? level + "%" : "not available"));
 
             var sample = new JavaScriptSerializer().DeserializeObject(
                 "{\"Text\":\"PC\",\"Children\":[{\"Text\":\"Ryzen\",\"ImageURL\":\"images_icon/cpu.png\",\"Children\":" +

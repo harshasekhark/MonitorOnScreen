@@ -3,7 +3,9 @@ using System.Reflection;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -37,6 +39,10 @@ namespace MonitorOnScreen
         bool expanded, dragging, choosingFile, alignRight, alignBottom;
         bool closing, keepMinimized;
         int animation;           // lets a newer animation cancel the end step of an older one
+        bool syncing;            // true while sliders are being set from the system, not by the user
+        readonly object brightnessLock = new object();
+        int brightnessWanted = -1;   // newest value waiting to be sent; the monitor answers slowly
+        bool brightnessBusy, brightnessReading;
 
         public Widget(Settings settings)
         {
@@ -61,6 +67,7 @@ namespace MonitorOnScreen
             Window.Left = anchor.X;
             Window.Top = anchor.Y;
             Window.Topmost = settings.AlwaysOnTop;
+            Window.SourceInitialized += (s, e) => WindowStyles.NeverActivate(new WindowInteropHelper(Window).Handle);
 
             collapse.Interval = TimeSpan.FromMilliseconds(500);
             collapse.Tick += (s, e) =>
@@ -76,6 +83,8 @@ namespace MonitorOnScreen
             Find<Button>("MinimizeButton").Click += (s, e) => Minimize();
             Find<Button>("CloseButton").Click += (s, e) => Window.Close();
             Find<Button>("SettingsButton").Click += (s, e) => ShowSettings(Find<StackPanel>("SettingsPanel").Visibility != Visibility.Visible);
+
+            WireControls();
 
             var opacity = Find<Slider>("OpacitySlider");
             opacity.Value = settings.Opacity * 100;
@@ -114,12 +123,129 @@ namespace MonitorOnScreen
             {
                 if (keyboard.Locked && keyboard.Remaining <= TimeSpan.Zero) Unlock();
                 else UpdateLock();
+                if (expanded && !closing) SyncVolume();   // follows the volume keys and other apps
             };
 
             photoBrush = IconArt.LoadPhoto(Settings.PhotoPath);
             LabelSettings();
             ApplyOpacity();
             UpdateLock();
+        }
+
+        void WireControls()
+        {
+            var volume = Find<Slider>("VolumeSlider");
+            volume.ValueChanged += (s, e) =>
+            {
+                if (syncing) return;
+                Volume.Set((int)volume.Value);
+                SyncVolume();
+            };
+            Find<Button>("MuteButton").Click += (s, e) =>
+            {
+                int level;
+                bool muted;
+                if (Volume.TryRead(out level, out muted)) Volume.SetMuted(!muted);
+                SyncVolume();
+            };
+
+            var brightness = Find<Slider>("BrightnessSlider");
+            brightness.ValueChanged += (s, e) =>
+            {
+                if (syncing) return;
+                Text("BrightnessText", ((int)brightness.Value) + "%");
+                SetBrightness((int)brightness.Value);
+            };
+
+            var grid = Find<UniformGrid>("ShortcutGrid");
+            foreach (var shortcut in Shortcuts.All)
+            {
+                var entry = shortcut;
+                var button = new Button {
+                    Margin = new Thickness(0, 4, 4, 0), Padding = new Thickness(0, 4, 0, 3),
+                    ToolTip = entry.Label + "  -  " + entry.Description,
+                    Content = new StackPanel { Children = {
+                        new TextBlock { Text = entry.Glyph, FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI Emoji"),
+                            FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center },
+                        new TextBlock { Text = entry.Label, FontSize = 9, Foreground = Brush("#9AA6B8"),
+                            HorizontalAlignment = HorizontalAlignment.Center } } }
+                };
+                // The hint opens above the button, so it never lands on the next row of buttons.
+                ToolTipService.SetPlacement(button, PlacementMode.Top);
+                ToolTipService.SetInitialShowDelay(button, 300);
+                button.Click += (s, e) => { if (!keyboard.Locked) Shortcuts.Send(entry.Keys); };
+                grid.Children.Add(button);
+            }
+        }
+
+        void SyncVolume()
+        {
+            var slider = Find<Slider>("VolumeSlider");
+            int level;
+            bool muted;
+            bool ok = Volume.TryRead(out level, out muted);
+            syncing = true;
+            if (ok && !slider.IsMouseCaptureWithin) slider.Value = level;
+            syncing = false;
+            slider.IsEnabled = Find<Button>("MuteButton").IsEnabled = ok;
+            Text("VolumeText", ok ? (muted ? "muted" : level + "%") : "--");
+            Find<Button>("MuteButton").Content = muted ? "🔇" : level < 40 ? "🔉" : "🔊";
+        }
+
+        // Reads the brightness of the screen the widget is on, away from the UI thread.
+        void SyncBrightness()
+        {
+            if (brightnessReading) return;
+            brightnessReading = true;
+            var screen = Brightness.MonitorOf(new WindowInteropHelper(Window).Handle);
+            ThreadPool.QueueUserWorkItem(state =>
+            {
+                int level;
+                bool ok = Brightness.Read(screen, out level);
+                Window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    brightnessReading = false;
+                    var slider = Find<Slider>("BrightnessSlider");
+                    syncing = true;
+                    if (ok) slider.Value = level;
+                    syncing = false;
+                    slider.IsEnabled = ok;
+                    Text("BrightnessText", ok ? level + "%" : "--");
+                    var note = Find<TextBlock>("BrightnessNote");
+                    var visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+                    if (note.Visibility != visibility)
+                    {
+                        note.Visibility = visibility;
+                        if (expanded) Resize();
+                    }
+                }));
+            });
+        }
+
+        // Only the newest slider position is sent: a monitor takes a moment per change.
+        void SetBrightness(int percent)
+        {
+            var screen = Brightness.MonitorOf(new WindowInteropHelper(Window).Handle);
+            lock (brightnessLock)
+            {
+                brightnessWanted = percent;
+                if (brightnessBusy) return;
+                brightnessBusy = true;
+            }
+            ThreadPool.QueueUserWorkItem(state =>
+            {
+                while (true)
+                {
+                    int value;
+                    lock (brightnessLock)
+                    {
+                        value = brightnessWanted;
+                        brightnessWanted = -1;
+                        if (value < 0) { brightnessBusy = false; return; }
+                    }
+                    Brightness.Write(screen, value);
+                }
+            });
         }
 
         void AddIconButton(string name, string glyph)
@@ -232,6 +358,8 @@ namespace MonitorOnScreen
         void Drag(object sender, MouseButtonEventArgs e)
         {
             if (e.ButtonState != MouseButtonState.Pressed) return;
+            for (var node = e.OriginalSource as DependencyObject; node != null; node = (node is Visual ? VisualTreeHelper.GetParent(node) : null))
+                if (node is Slider) return;   // moving a slider must not move the window
             dragging = true;
             double left = Window.Left, top = Window.Top;
             Window.DragMove();
@@ -298,6 +426,8 @@ namespace MonitorOnScreen
             Resize();
             ApplyOpacity();
             Animate(panel, true, null);
+            SyncVolume();
+            SyncBrightness();
         }
 
         // Grows or shrinks an element out of the corner where the icon sits.
@@ -379,6 +509,7 @@ namespace MonitorOnScreen
         {
             Find<StackPanel>("SettingsPanel").Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             Find<StackPanel>("Stats").Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            Find<StackPanel>("Quick").Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             if (expanded) Resize();
             if (!show) settings.Save();
         }

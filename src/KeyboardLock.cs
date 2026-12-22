@@ -21,11 +21,14 @@ namespace MonitorOnScreen
         static extern IntPtr GetModuleHandle(string name);
         [DllImport("kernel32.dll")]
         static extern ulong GetTickCount64();
+        [DllImport("user32.dll")]
+        static extern short GetAsyncKeyState(int key);
 
         readonly HookProc proc;
         IntPtr hook;
         ulong deadline;
         bool ctrl, alt;
+        readonly bool[] heldAtLock = new bool[256];   // keys already down when the lock began
 
         public event Action EmergencyUnlock;
 
@@ -47,6 +50,7 @@ namespace MonitorOnScreen
             deadline = GetTickCount64() + (ulong)minutes * 60000UL;
             if (Locked) return;
             ctrl = alt = false;
+            for (int k = 1; k < 256; k++) heldAtLock[k] = (GetAsyncKeyState(k) & 0x8000) != 0;
             using (var module = Process.GetCurrentProcess().MainModule)
                 hook = SetWindowsHookEx(13 /* WH_KEYBOARD_LL */, proc, GetModuleHandle(module.ModuleName), 0);
             if (hook == IntPtr.Zero) throw new Win32Exception();
@@ -59,9 +63,10 @@ namespace MonitorOnScreen
             hook = IntPtr.Zero;
         }
 
-        // Returns true when the key event must be swallowed. Key releases always pass through,
-        // so a key held at the moment of locking cannot get stuck down.
-        public static bool ShouldBlock(bool isKeyDown) { return isKeyDown; }
+        // Returns true when the key event must be swallowed. Presses are blocked. Releases are blocked
+        // too, because some pages (video players) act on the release; the only release that passes is
+        // that of a key already held when the lock began, so that key cannot get stuck down.
+        public static bool ShouldBlock(bool isKeyDown, bool heldAtLock) { return isKeyDown || !heldAtLock; }
 
         public static bool IsUnlockCombo(int key, bool ctrlDown, bool altDown)
         {
@@ -84,7 +89,9 @@ namespace MonitorOnScreen
                 if (handler != null) handler();
                 return (IntPtr)1;
             }
-            return ShouldBlock(down) ? (IntPtr)1 : CallNextHookEx(hook, code, wParam, lParam);
+            bool held = key > 0 && key < 256 && heldAtLock[key];
+            if (!down && held) heldAtLock[key] = false;   // its release goes through once
+            return ShouldBlock(down, held) ? (IntPtr)1 : CallNextHookEx(hook, code, wParam, lParam);
         }
 
         public void Dispose() { Unlock(); }

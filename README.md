@@ -26,6 +26,16 @@ It goes to `%LOCALAPPDATA%\Programs\MonitorOnScreen`, with a Start menu entry. N
 - **—** minimizes back to the icon.
 - **✕** closes the app; reopen it from the Start menu. The tray icon has open, lock, unlock, reset position and exit.
 
+## Volume, brightness and shortcuts
+
+At the top of the panel:
+
+- **Volume** slider and mute button for the default speakers. They follow changes made elsewhere.
+- **Brightness** slider for the monitor the widget is on, sent to the monitor over DDC/CI. If the slider is greyed out, turn **DDC/CI** on in the monitor's own menu. Built-in laptop screens are not supported.
+- **Shortcut buttons**, each with its keys as the label. Hover for a hint above the button. The first two arrows go to the desktop on the left or right (**Ctrl+Win+Left/Right**). The rest: **Alt+Tab**, **Win+Tab**, snap left and right, show desktop, screen capture, clipboard history, Task Manager, search and emoji.
+
+Clicking the widget does not take focus from your app, so a shortcut acts on the app you were using. Shortcuts are ignored while the child lock is on.
+
 ## Icon
 
 The default is the kid logo (drawn by `assets/make-logo.ps1`). In settings, pick another built-in icon or **Upload my own photo** (PNG, JPG, BMP or GIF). The photo is copied to

@@ -74,6 +74,24 @@
           <TextBlock Text="MonitorOnScreen" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
         </DockPanel>
 
+        <StackPanel x:Name="Quick">
+          <TextBlock Style="{StaticResource Heading}" Text="Sound and screen"/>
+          <DockPanel Margin="0,4,0,0">
+            <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center"/>
+            <Button x:Name="MuteButton" DockPanel.Dock="Left" Width="34" Padding="0,3" FontFamily="Segoe UI Emoji" Content="🔊" ToolTip="Mute or unmute"/>
+            <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center" ToolTip="Volume"/>
+          </DockPanel>
+          <DockPanel Margin="0,6,0,0">
+            <TextBlock x:Name="BrightnessText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" VerticalAlignment="Center"/>
+            <TextBlock DockPanel.Dock="Left" Width="34" Text="☀" FontFamily="Segoe UI Symbol" FontSize="18" TextAlignment="Center" VerticalAlignment="Center"/>
+            <Slider x:Name="BrightnessSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center" ToolTip="Monitor brightness"/>
+          </DockPanel>
+          <TextBlock x:Name="BrightnessNote" Foreground="#FFC56B" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="Collapsed"
+                     Text="Brightness needs DDC/CI turned on in this monitor's own menu."/>
+          <TextBlock Style="{StaticResource Heading}" Text="Shortcuts"/>
+          <UniformGrid x:Name="ShortcutGrid" Columns="4" Margin="0,2,0,0"/>
+        </StackPanel>
+
         <StackPanel x:Name="Stats">
           <TextBlock Style="{StaticResource Heading}" Text="Memory"/>
           <TextBlock x:Name="RamText"/>
