@@ -142,7 +142,8 @@
         </StackPanel>
 
         <StackPanel x:Name="SettingsPanel" Visibility="Collapsed">
-          <UniformGrid Columns="3" Margin="0,8,0,0">
+          <Button x:Name="BackButton" Content="←  Back" HorizontalContentAlignment="Left" Margin="0,8,0,0" Padding="8,5" ToolTip="Back to the main page"/>
+          <UniformGrid Columns="3" Margin="0,6,0,0">
             <Button x:Name="GeneralTab" Content="General" Margin="0,0,4,0" Padding="4,4"/>
             <Button x:Name="ShortcutsTab" Content="Shortcuts" Margin="0,0,4,0" Padding="4,4"/>
             <Button x:Name="ColorsTab" Content="Colors" Padding="4,4"/>

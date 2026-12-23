@@ -99,7 +99,8 @@ namespace MonitorOnScreen
 
             Find<Button>("MinimizeButton").Click += (s, e) => Minimize();
             Find<Button>("CloseButton").Click += (s, e) => Window.Close();
-            Find<Button>("SettingsButton").Click += (s, e) => ShowSettings(Find<StackPanel>("SettingsPanel").Visibility != Visibility.Visible);
+            Find<Button>("BackButton").Click += (s, e) => ShowSettings(false);
+            Find<Button>("SettingsButton").Click +=(s, e) => ShowSettings(Find<StackPanel>("SettingsPanel").Visibility != Visibility.Visible);
 
             WireControls();
             WireCustomize();
