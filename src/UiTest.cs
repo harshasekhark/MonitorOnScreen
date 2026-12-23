@@ -18,6 +18,13 @@ namespace MonitorOnScreen
         static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
         [DllImport("user32.dll")]
         static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")]
+        static extern int GetWindowLong(IntPtr window, int index);
+
+        static bool NoActivate(Window w)
+        {
+            return (GetWindowLong(new System.Windows.Interop.WindowInteropHelper(w).Handle, -20) & 0x08000000) != 0;
+        }
 
         const byte F24 = 0x87;      // a key that does nothing
         static int failures;
@@ -116,12 +123,46 @@ namespace MonitorOnScreen
                 var w = widget.Window;
                 w.Show();
                 widget.Expand();
+                Check(NoActivate(w), "main page does not take the keyboard focus");
                 widget.ShowSettings(true);
                 Pump(100);
+                Check(!NoActivate(w), "settings pages can take the keyboard focus, for typing");
+
+                // Shortcuts: add one through the form, then remove it again.
+                widget.ShowPage("Shortcuts");
+                var grid = (System.Windows.Controls.Primitives.UniformGrid)w.FindName("ShortcutGrid");
+                int before = grid.Children.Count;
+                ((TextBox)w.FindName("NewKeys")).Text = "Ctrl+Nope";
+                ((Button)w.FindName("AddShortcutButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(grid.Children.Count == before && ((TextBlock)w.FindName("ShortcutError")).Visibility == Visibility.Visible,
+                    "a wrong key name is refused with a message");
+                ((TextBox)w.FindName("NewKeys")).Text = "Ctrl+Alt+T";
+                ((Button)w.FindName("AddShortcutButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(grid.Children.Count == before + 1 && ((TextBlock)w.FindName("ShortcutError")).Visibility == Visibility.Collapsed
+                    && ((TextBox)w.FindName("NewKeys")).Text.Length == 0, "a new shortcut becomes a button");
+                var rows = (StackPanel)w.FindName("ShortcutList");
+                ((Button)((DockPanel)rows.Children[rows.Children.Count - 1]).Children[0]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(grid.Children.Count == before && rows.Children.Count == before, "a shortcut can be removed");
+
+                // Colors: a valid code is applied at once, a half-typed one is not.
+                widget.ShowPage("Colors");
+                var accent = (TextBox)w.FindName("AccentBox");
+                accent.Text = "#112233";
+                Check(settings.AccentColor == "#112233" && ((SolidColorBrush)w.Resources["AccentBrush"]).Color == Color.FromRgb(0x11, 0x22, 0x33),
+                    "typing a color changes the look");
+                accent.Text = "#1122";
+                Check(settings.AccentColor == "#112233" && ((TextBlock)w.FindName("ColorError")).Visibility == Visibility.Visible,
+                    "a half-typed color is ignored and explained");
+                ((TextBox)w.FindName("PanelBox")).Text = "#FFFFFF";
+                Check(((SolidColorBrush)w.Resources["TextBrush"]).Color.R < 100, "text turns dark on a light background");
+                ((Button)w.FindName("ResetColorsButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Check(settings.AccentColor == Theme.DefaultAccent && accent.Text == Theme.DefaultAccent, "reset colors restores the defaults");
+                widget.ShowPage("General");
 
                 ((Slider)w.FindName("OpacitySlider")).Value = 40;
                 Check(Math.Abs(w.Opacity - 0.4) < 0.001, "transparency slider changes the window");
                 widget.ShowSettings(false);
+                Check(NoActivate(w), "closing settings gives the focus rules back");
                 ((Slider)w.FindName("MinutesSlider")).Value = 45;
                 Check(settings.LockMinutes == 45, "lock time slider works");
 

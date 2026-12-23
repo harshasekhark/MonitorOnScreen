@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
@@ -43,6 +44,12 @@ namespace MonitorOnScreen
         readonly object brightnessLock = new object();
         int brightnessWanted = -1;   // newest value waiting to be sent; the monitor answers slowly
         bool brightnessBusy, brightnessReading;
+        List<Shortcuts.Entry> shortcuts;
+        string tab = "General";
+        bool settingsOpen;
+        bool lockShown = true;   // starts "wrong" so the first update paints the unlocked look
+        volatile bool details;   // the statistics are on screen, so full sensor readings are worth taking
+        readonly AutoResetEvent wake = new AutoResetEvent(false);
 
         public Widget(Settings settings)
         {
@@ -53,7 +60,17 @@ namespace MonitorOnScreen
         }
 
         T Find<T>(string name) where T : class { return (T)Window.FindName(name); }
-        void Text(string name, string value) { Find<TextBlock>(name).Text = value; }
+        // Setting the same text again would still cost a layout pass, so skip it.
+        void Text(string name, string value)
+        {
+            var block = Find<TextBlock>(name);
+            if (block.Text != value) block.Text = value;
+        }
+
+        static void SetContent(Button button, string value)
+        {
+            if (!value.Equals(button.Content)) button.Content = value;
+        }
 
         void Wire()
         {
@@ -67,12 +84,12 @@ namespace MonitorOnScreen
             Window.Left = anchor.X;
             Window.Top = anchor.Y;
             Window.Topmost = settings.AlwaysOnTop;
-            Window.SourceInitialized += (s, e) => WindowStyles.NeverActivate(new WindowInteropHelper(Window).Handle);
+            Window.SourceInitialized += (s, e) => WindowStyles.NeverActivate(new WindowInteropHelper(Window).Handle, true);
 
             collapse.Interval = TimeSpan.FromMilliseconds(500);
             collapse.Tick += (s, e) =>
             {
-                if (Window.IsMouseOver || dragging || choosingFile || Mouse.Captured != null) return;
+                if (Window.IsMouseOver || dragging || choosingFile || Mouse.Captured != null || (settingsOpen && Window.IsKeyboardFocusWithin)) return;
                 collapse.Stop();
                 Collapse();
             };
@@ -85,6 +102,7 @@ namespace MonitorOnScreen
             Find<Button>("SettingsButton").Click += (s, e) => ShowSettings(Find<StackPanel>("SettingsPanel").Visibility != Visibility.Visible);
 
             WireControls();
+            WireCustomize();
 
             var opacity = Find<Slider>("OpacitySlider");
             opacity.Value = settings.Opacity * 100;
@@ -119,14 +137,19 @@ namespace MonitorOnScreen
             keyboard.EmergencyUnlock += () => Window.Dispatcher.BeginInvoke(new Action(Unlock));
 
             second.Interval = TimeSpan.FromSeconds(1);
+            // Nothing to do each second unless the lock is counting down or the controls are on screen.
             second.Tick += (s, e) =>
             {
-                if (keyboard.Locked && keyboard.Remaining <= TimeSpan.Zero) Unlock();
-                else UpdateLock();
-                if (expanded && !closing) SyncVolume();   // follows the volume keys and other apps
+                if (keyboard.Locked)
+                {
+                    if (keyboard.Remaining <= TimeSpan.Zero) Unlock();
+                    else UpdateLock();
+                }
+                if (expanded && !closing && !settingsOpen) SyncVolume();   // follows the volume keys and other apps
             };
 
             photoBrush = IconArt.LoadPhoto(Settings.PhotoPath);
+            ApplyTheme();
             LabelSettings();
             ApplyOpacity();
             UpdateLock();
@@ -157,25 +180,205 @@ namespace MonitorOnScreen
                 SetBrightness((int)brightness.Value);
             };
 
+            shortcuts = Shortcuts.Load();
+            BuildShortcuts();
+        }
+
+        static readonly FontFamily GlyphFont = new FontFamily("Segoe UI Symbol, Segoe UI Emoji");
+
+        // Draws both the buttons on the main page and the list on the settings page.
+        void BuildShortcuts()
+        {
             var grid = Find<UniformGrid>("ShortcutGrid");
-            foreach (var shortcut in Shortcuts.All)
+            var list = Find<StackPanel>("ShortcutList");
+            grid.Children.Clear();
+            list.Children.Clear();
+            foreach (var shortcut in shortcuts)
             {
                 var entry = shortcut;
+                var glyph = new TextBlock { Text = entry.Glyph, FontFamily = GlyphFont, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center };
+                glyph.SetResourceReference(TextBlock.ForegroundProperty, "ButtonTextBrush");
+                var label = new TextBlock { Text = entry.Label, FontSize = 9, HorizontalAlignment = HorizontalAlignment.Center };
+                label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
                 var button = new Button {
                     Margin = new Thickness(0, 4, 4, 0), Padding = new Thickness(0, 4, 0, 3),
                     ToolTip = entry.Label + "  -  " + entry.Description,
-                    Content = new StackPanel { Children = {
-                        new TextBlock { Text = entry.Glyph, FontFamily = new FontFamily("Segoe UI Symbol, Segoe UI Emoji"),
-                            FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center },
-                        new TextBlock { Text = entry.Label, FontSize = 9, Foreground = Brush("#9AA6B8"),
-                            HorizontalAlignment = HorizontalAlignment.Center } } }
+                    Content = new StackPanel { Children = { glyph, label } }
                 };
                 // The hint opens above the button, so it never lands on the next row of buttons.
                 ToolTipService.SetPlacement(button, PlacementMode.Top);
                 ToolTipService.SetInitialShowDelay(button, 300);
-                button.Click += (s, e) => { if (!keyboard.Locked) Shortcuts.Send(entry.Keys); };
+                button.Click += (s, e) => { if (!keyboard.Locked) Shortcuts.Send(entry.Codes); };
                 grid.Children.Add(button);
+
+                var remove = new Button { Content = "\u2715", Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(6, 0, 0, 0), ToolTip = "Remove this shortcut" };
+                remove.Click += (s, e) => { shortcuts.Remove(entry); Shortcuts.Save(shortcuts); BuildShortcuts(); Relayout(); };
+                DockPanel.SetDock(remove, Dock.Right);
+                var icon = new TextBlock { Text = entry.Glyph, FontFamily = GlyphFont, Width = 28, VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(icon, Dock.Left);
+                var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0), ToolTip = entry.Description };
+                row.Children.Add(remove);
+                row.Children.Add(icon);
+                row.Children.Add(new TextBlock { Text = entry.Label, VerticalAlignment = VerticalAlignment.Center });
+                list.Children.Add(row);
             }
+            Find<TextBlock>("NoShortcutsNote").Visibility = shortcuts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void Relayout() { if (expanded) Resize(); }
+
+        // Shows or hides one line of text and fits the window to the change.
+        void Note(string name, string text)
+        {
+            var note = Find<TextBlock>(name);
+            var visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+            if (text != null) note.Text = text;
+            if (note.Visibility == visibility) return;
+            note.Visibility = visibility;
+            Relayout();
+        }
+
+        void WireCustomize()
+        {
+            foreach (var name in new[] { "General", "Shortcuts", "Colors" })
+            {
+                var page = name;
+                Find<Button>(page + "Tab").Click += (s, e) => ShowTab(page);
+            }
+
+            Find<Button>("AddShortcutButton").Click += (s, e) => AddShortcut();
+            foreach (var box in new[] { "NewIcon", "NewKeys", "NewHint" })
+                Find<TextBox>(box).KeyDown += (s, e) => { if (e.Key == Key.Enter) AddShortcut(); };
+            Find<Button>("RestoreShortcutsButton").Click += (s, e) =>
+            {
+                Shortcuts.RestoreDefaults();
+                shortcuts = Shortcuts.Load();
+                BuildShortcuts();
+                Relayout();
+            };
+
+            foreach (var preset in Theme.Presets)
+            {
+                var theme = preset;
+                Color accent, panel;
+                Theme.TryParse(theme.Accent, out accent);
+                Theme.TryParse(theme.Panel, out panel);
+                var button = new Button {
+                    Width = 36, Height = 30, Margin = new Thickness(0, 4, 4, 0), Padding = new Thickness(0), ToolTip = theme.Name,
+                    Content = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = Theme.Frozen(panel),
+                        BorderBrush = Theme.Frozen(accent), BorderThickness = new Thickness(4) }
+                };
+                button.Click += (s, e) =>
+                {
+                    settings.AccentColor = theme.Accent;
+                    settings.PanelColor = theme.Panel;
+                    settings.ButtonColor = theme.Button;
+                    ApplyTheme();
+                    ShowColorValues();
+                    Note("ColorError", null);
+                };
+                Find<WrapPanel>("ThemeList").Children.Add(button);
+            }
+
+            BindColor("AccentBox", hex => settings.AccentColor = hex);
+            BindColor("PanelBox", hex => settings.PanelColor = hex);
+            BindColor("ButtonBox", hex => settings.ButtonColor = hex);
+            Find<Button>("ResetColorsButton").Click += (s, e) =>
+            {
+                settings.AccentColor = Theme.DefaultAccent;
+                settings.PanelColor = Theme.DefaultPanel;
+                settings.ButtonColor = Theme.DefaultButton;
+                ApplyTheme();
+                ShowColorValues();
+                Note("ColorError", null);
+            };
+            ShowColorValues();
+        }
+
+        // A colour is applied as soon as what was typed is a full valid code.
+        void BindColor(string box, Action<string> store)
+        {
+            var field = Find<TextBox>(box);
+            field.TextChanged += (s, e) =>
+            {
+                if (syncing) return;
+                var hex = Theme.Normalize(field.Text);
+                if (hex == null) { Note("ColorError", "Use six hex digits, like #4F8DF7."); return; }
+                Note("ColorError", null);
+                store(hex);
+                ApplyTheme();
+            };
+        }
+
+        void ShowColorValues()
+        {
+            syncing = true;
+            Find<TextBox>("AccentBox").Text = settings.AccentColor;
+            Find<TextBox>("PanelBox").Text = settings.PanelColor;
+            Find<TextBox>("ButtonBox").Text = settings.ButtonColor;
+            syncing = false;
+        }
+
+        // Works out every colour on the page from the three the user picks.
+        void ApplyTheme()
+        {
+            Color accent, panel, button;
+            if (!Theme.TryParse(settings.AccentColor, out accent)) Theme.TryParse(Theme.DefaultAccent, out accent);
+            if (!Theme.TryParse(settings.PanelColor, out panel)) Theme.TryParse(Theme.DefaultPanel, out panel);
+            if (!Theme.TryParse(settings.ButtonColor, out button)) Theme.TryParse(Theme.DefaultButton, out button);
+            var text = Theme.TextOn(panel);
+            bool darkText = Theme.Brightness(panel) > 0.6;
+
+            var r = Window.Resources;
+            r["AccentBrush"] = Theme.Frozen(accent);
+            r["AccentStrongBrush"] = Theme.Frozen(Theme.Mix(accent, Colors.Black, 0.2));
+            r["HeadingBrush"] = Theme.Frozen(Theme.Mix(accent, darkText ? Colors.Black : Colors.White, darkText ? 0.25 : 0.35));
+            r["PanelBrush"] = Theme.Frozen(panel);
+            r["ButtonBrush"] = Theme.Frozen(button);
+            r["TrackBrush"] = Theme.Frozen(Theme.Mix(panel, darkText ? Colors.Black : Colors.White, 0.15));
+            r["EdgeBrush"] = Theme.Frozen(Theme.Mix(panel, darkText ? Colors.Black : Colors.White, 0.14));
+            r["ShadeBrush"] = Theme.Frozen(panel, 0xCC);
+            r["TextBrush"] = Theme.Frozen(text);
+            r["ButtonTextBrush"] = Theme.Frozen(Theme.TextOn(button));
+            r["MutedBrush"] = Theme.Frozen(Theme.Mix(text, panel, 0.4));
+            r["WarnBrush"] = Theme.Frozen(darkText ? Color.FromRgb(0xA5, 0x55, 0x00) : Color.FromRgb(0xFF, 0xC5, 0x6B));
+
+            Find<Border>("AccentSwatch").Background = Theme.Frozen(accent);
+            Find<Border>("PanelSwatch").Background = Theme.Frozen(panel);
+            Find<Border>("ButtonSwatch").Background = Theme.Frozen(button);
+        }
+
+        void ShowTab(string name)
+        {
+            tab = name;
+            foreach (var page in new[] { "General", "Shortcuts", "Colors" })
+            {
+                Find<StackPanel>(page + "Panel").Visibility = page == name ? Visibility.Visible : Visibility.Collapsed;
+                var button = Find<Button>(page + "Tab");
+                if (page == name) button.SetResourceReference(Control.BackgroundProperty, "AccentStrongBrush");
+                else button.ClearValue(Control.BackgroundProperty);
+            }
+            Relayout();
+        }
+
+        void AddShortcut()
+        {
+            Shortcuts.Entry entry;
+            string error = null;
+            if (shortcuts.Count >= Shortcuts.MaxShortcuts) error = "There is room for " + Shortcuts.MaxShortcuts + " shortcuts. Remove one first.";
+            else if (!Shortcuts.TryMake(Find<TextBox>("NewIcon").Text, Find<TextBox>("NewKeys").Text, Find<TextBox>("NewHint").Text, out entry, out error))
+                { }
+            else
+            {
+                shortcuts.Add(entry);
+                Shortcuts.Save(shortcuts);
+                foreach (var box in new[] { "NewIcon", "NewKeys", "NewHint" }) Find<TextBox>(box).Clear();
+                BuildShortcuts();
+                Note("ShortcutError", null);
+                Relayout();
+                return;
+            }
+            Note("ShortcutError", error);
         }
 
         void SyncVolume()
@@ -211,13 +414,7 @@ namespace MonitorOnScreen
                     syncing = false;
                     slider.IsEnabled = ok;
                     Text("BrightnessText", ok ? level + "%" : "--");
-                    var note = Find<TextBlock>("BrightnessNote");
-                    var visibility = ok ? Visibility.Collapsed : Visibility.Visible;
-                    if (note.Visibility != visibility)
-                    {
-                        note.Visibility = visibility;
-                        if (expanded) Resize();
-                    }
+                    Note("BrightnessNote", ok ? null : "Brightness needs DDC/CI turned on in this monitor's own menu.");
                 }));
             });
         }
@@ -310,13 +507,14 @@ namespace MonitorOnScreen
             shade.Visibility = locked || plain || settings.RamOnIcon ? Visibility.Visible : Visibility.Collapsed;
             bool badge = !locked && !plain;
             shade.VerticalAlignment = badge ? VerticalAlignment.Bottom : VerticalAlignment.Center;
-            shade.Background = badge || (locked && picture != null) ? Brush("#CC1B202B") : Brushes.Transparent;
+            if (badge || (locked && picture != null)) shade.SetResourceReference(Border.BackgroundProperty, "ShadeBrush");
+            else shade.Background = Brushes.Transparent;
             Find<TextBlock>("IconTop").Visibility = badge ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("IconValue").FontSize = badge ? 11 : 16;
             glyph.Margin = new Thickness(0, 0, 0, settings.RamOnIcon ? 10 : 0);
 
             foreach (Button button in Find<WrapPanel>("IconList").Children)
-                button.Background = Brush((string)button.Tag == settings.IconStyle ? "#2F6FE4" : "#2F3848");
+                button.SetResourceReference(Control.BackgroundProperty, (string)button.Tag == settings.IconStyle ? "AccentStrongBrush" : "ButtonBrush");
         }
 
         void Check(string name, bool value, Action<bool> changed)
@@ -344,12 +542,16 @@ namespace MonitorOnScreen
             var reader = new Thread(() =>
             {
                 var sensors = new Sensors();
+                var signals = new WaitHandle[] { stop, wake };
+                int which;
                 do
                 {
-                    var reading = sensors.Read();
+                    // With only the small icon showing, just memory is read, and less often.
+                    var reading = sensors.Read(details);
                     Window.Dispatcher.BeginInvoke(new Action(() => Show(reading)));
+                    which = WaitHandle.WaitAny(signals, details ? 1500 : 4000);
                 }
-                while (!stop.WaitOne(1500));
+                while (which != 0);
             });
             reader.IsBackground = true;
             reader.Start();
@@ -359,7 +561,7 @@ namespace MonitorOnScreen
         {
             if (e.ButtonState != MouseButtonState.Pressed) return;
             for (var node = e.OriginalSource as DependencyObject; node != null; node = (node is Visual ? VisualTreeHelper.GetParent(node) : null))
-                if (node is Slider) return;   // moving a slider must not move the window
+                if (node is Slider || node is TextBoxBase || node is ScrollBar) return;   // these must not move the window
             dragging = true;
             double left = Window.Left, top = Window.Top;
             Window.DragMove();
@@ -426,8 +628,18 @@ namespace MonitorOnScreen
             Resize();
             ApplyOpacity();
             Animate(panel, true, null);
+            UpdateDetails();
             SyncVolume();
             SyncBrightness();
+        }
+
+        // Full sensor readings are only taken while the statistics page is showing.
+        void UpdateDetails()
+        {
+            bool want = expanded && !settingsOpen;
+            if (want == details) return;
+            details = want;
+            if (want) wake.Set();
         }
 
         // Grows or shrinks an element out of the corner where the icon sits.
@@ -454,9 +666,11 @@ namespace MonitorOnScreen
         void Resize()
         {
             var panel = Find<Border>("Panel");
+            var area = WorkAreaAt(anchor);
+            // Taller content than the screen scrolls inside the panel (26 = its padding and border).
+            Find<ScrollViewer>("PanelScroll").MaxHeight = Math.Max(240, area.Height - 26);
             panel.Measure(new Size(PanelWidth, double.PositiveInfinity));
             double height = panel.DesiredSize.Height;
-            var area = WorkAreaAt(anchor);
             double left = alignRight ? anchor.X + IconSize - PanelWidth : anchor.X;
             double top = alignBottom ? anchor.Y + IconSize - height : anchor.Y;
             Window.Left = Math.Max(area.Left, Math.Min(left, area.Right - PanelWidth));
@@ -484,6 +698,7 @@ namespace MonitorOnScreen
             if (!expanded) return;
             expanded = closing = false;
             ShowSettings(false);
+            UpdateDetails();
             settings.Save();
             var icon = Find<Border>("Icon");
             Find<Border>("Panel").Visibility = Visibility.Collapsed;
@@ -505,19 +720,34 @@ namespace MonitorOnScreen
             return area.Contains(source.CompositionTarget.TransformFromDevice.Transform(new Point(pixel.X, pixel.Y)));
         }
 
+        // Opens the settings on one of its pages: "General", "Shortcuts" or "Colors".
+        public void ShowPage(string name)
+        {
+            tab = name;
+            ShowSettings(true);
+        }
+
         public void ShowSettings(bool show)
         {
+            settingsOpen = show;
             Find<StackPanel>("SettingsPanel").Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             Find<StackPanel>("Stats").Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             Find<StackPanel>("Quick").Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-            if (expanded) Resize();
-            if (!show) settings.Save();
+            // Text boxes need the keyboard focus, so the settings pages may take it; the main page may not.
+            var handle = new WindowInteropHelper(Window).Handle;
+            if (handle != IntPtr.Zero) WindowStyles.NeverActivate(handle, !show);
+            UpdateDetails();
+            if (show) ShowTab(tab);
+            else
+            {
+                Relayout();
+                settings.Save();
+            }
         }
 
         void ApplyOpacity()
         {
             // The settings page shows the chosen transparency live, so the slider has a visible effect.
-            bool settingsOpen = Find<StackPanel>("SettingsPanel").Visibility == Visibility.Visible;
             Window.Opacity = expanded && settings.SolidOnHover && !settingsOpen ? 1.0 : settings.Opacity;
         }
 
@@ -544,43 +774,55 @@ namespace MonitorOnScreen
             UpdateLock();
         }
 
+        static readonly Brush LockedButton = Brush("#C4502F"), LockedEdge = Brush("#FF7A45");
+
+        // Runs every second while locked, so the countdown text is all it touches then. The colours,
+        // the icon and the note change only when the lock turns on or off.
         void UpdateLock()
         {
             bool locked = keyboard.Locked;
             var button = Find<Button>("LockButton");
-            var note = Find<TextBlock>("LockNote");
-            var icon = Find<Border>("Icon");
             if (locked)
             {
                 var left = keyboard.Remaining;
                 string time = ((int)left.TotalMinutes) + ":" + left.Seconds.ToString("00");
-                button.Content = "Hold 2 seconds to unlock  (" + time + ")";
-                button.Background = Brush("#C4502F");
+                SetContent(button, "Hold 2 seconds to unlock  (" + time + ")");
+                Text("IconValue", time);
+            }
+            else SetContent(button, "\U0001F512  Child lock keyboard for " + settings.LockMinutes + " min");
+
+            if (locked == lockShown) return;
+            lockShown = locked;
+            var note = Find<TextBlock>("LockNote");
+            var icon = Find<Border>("Icon");
+            if (locked)
+            {
+                button.Background = LockedButton;
                 note.Text = "Keyboard is locked. The mouse still works. Ctrl+Alt+U also unlocks.";
                 Text("IconTop", "LOCKED");
-                Text("IconValue", time);
-                icon.BorderBrush = Brush("#FF7A45");
+                icon.BorderBrush = LockedEdge;
             }
             else
             {
-                button.Content = "🔒  Child lock keyboard for " + settings.LockMinutes + " min";
-                button.Background = Brush("#2F6FE4");
+                button.SetResourceReference(Control.BackgroundProperty, "AccentStrongBrush");
                 Text("IconTop", "RAM");
                 Text("IconValue", double.IsNaN(ramPercent) ? "--" : ramPercent.ToString("0") + "%");
-                icon.BorderBrush = Brush("#4F8DF7");
+                icon.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
             }
             UpdateIcon();
             var visibility = locked ? Visibility.Visible : Visibility.Collapsed;
             if (note.Visibility != visibility)
             {
                 note.Visibility = visibility;
-                if (expanded) Resize();
+                Relayout();
             }
         }
 
         static SolidColorBrush Brush(string hex)
         {
-            return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            return brush;
         }
 
         static string Gb(double bytes) { return (bytes / 1073741824.0).ToString("0.0"); }
@@ -604,6 +846,7 @@ namespace MonitorOnScreen
         {
             ramPercent = r.RamTotal > 0 ? 100.0 * r.RamUsed / r.RamTotal : 0;
             if (!keyboard.Locked) Text("IconValue", ramPercent.ToString("0") + "%");
+            if (r.Lite) return;
 
             Text("RamText", "RAM " + Memory(r.RamUsed, r.RamTotal) + "  (" + ramPercent.ToString("0") + "%)");
             Bar("RamBar", ramPercent, 100);

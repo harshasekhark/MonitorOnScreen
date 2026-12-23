@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace MonitorOnScreen
 {
@@ -164,38 +167,183 @@ namespace MonitorOnScreen
         }
     }
 
-    // Sends keyboard shortcuts to the window that was in use, as if they were typed.
+    // Key names people type ("Ctrl", "Win", "PgUp", "F5") and the Windows key codes behind them.
+    static class KeyNames
+    {
+        static readonly string[] ModifierOrder = { "Ctrl", "Shift", "Alt", "Win" };
+        static readonly Dictionary<string, ushort> ByName = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<ushort, string> Canonical = new Dictionary<ushort, string>();
+
+        static void Add(string name, ushort code, params string[] aliases)
+        {
+            ByName[name] = code;
+            Canonical[code] = name;
+            foreach (var alias in aliases) ByName[alias] = code;
+        }
+
+        static KeyNames()
+        {
+            Add("Ctrl", 0x11, "Control"); Add("Shift", 0x10); Add("Alt", 0x12, "Menu");
+            Add("Win", 0x5B, "Windows", "Super", "Cmd");
+            Add("Tab", 0x09); Add("Esc", 0x1B, "Escape"); Add("Enter", 0x0D, "Return"); Add("Space", 0x20, "Spacebar");
+            Add("Backspace", 0x08); Add("Delete", 0x2E, "Del"); Add("Insert", 0x2D, "Ins");
+            Add("Home", 0x24); Add("End", 0x23); Add("PgUp", 0x21, "PageUp"); Add("PgDn", 0x22, "PageDown");
+            Add("Left", 0x25); Add("Up", 0x26); Add("Right", 0x27); Add("Down", 0x28);
+            Add("PrintScreen", 0x2C, "PrtSc");
+            Add("VolumeUp", 0xAF); Add("VolumeDown", 0xAE); Add("VolumeMute", 0xAD, "Mute");
+            Add("PlayPause", 0xB3); Add("NextTrack", 0xB0); Add("PrevTrack", 0xB1);
+            for (int i = 1; i <= 24; i++) Add("F" + i, (ushort)(0x6F + i));
+            for (char c = 'A'; c <= 'Z'; c++) Add(c.ToString(), c);
+            for (char c = '0'; c <= '9'; c++) Add(c.ToString(), c);
+            Add(".", 0xBE, "Period"); Add(",", 0xBC, "Comma"); Add("-", 0xBD, "Minus");
+            Add("=", 0xBB, "Equals", "Plus"); Add(";", 0xBA); Add("/", 0xBF, "Slash"); Add("`", 0xC0);
+            Add("[", 0xDB); Add("\\", 0xDC); Add("]", 0xDD); Add("'", 0xDE);
+        }
+
+        static bool IsModifier(ushort code) { return code == 0x11 || code == 0x10 || code == 0x12 || code == 0x5B; }
+
+        // "Win+Ctrl+Left" becomes the key codes in a fixed order: modifiers first, then the one other key.
+        public static bool TryParse(string text, out ushort[] codes, out string error)
+        {
+            codes = null;
+            error = null;
+            if (string.IsNullOrWhiteSpace(text)) { error = "Type the keys, for example Ctrl+Alt+T."; return false; }
+            var modifiers = new List<ushort>();
+            var others = new List<ushort>();
+            foreach (var raw in text.Split('+'))
+            {
+                var name = raw.Trim();
+                ushort code;
+                if (name.Length == 0) { error = "There is an extra + sign. For the plus key, write Plus."; return false; }
+                if (!ByName.TryGetValue(name, out code)) { error = "Unknown key \"" + name + "\"."; return false; }
+                if (modifiers.Contains(code) || others.Contains(code)) { error = name + " appears twice."; return false; }
+                (IsModifier(code) ? modifiers : others).Add(code);
+            }
+            if (others.Count > 1) { error = "Only one key besides Ctrl, Shift, Alt and Win, like Ctrl+Shift+T."; return false; }
+            modifiers.Sort((x, y) => Array.IndexOf(ModifierOrder, Canonical[x]).CompareTo(Array.IndexOf(ModifierOrder, Canonical[y])));
+            modifiers.AddRange(others);
+            codes = modifiers.ToArray();
+            return true;
+        }
+
+        public static string Name(ushort[] codes)
+        {
+            var names = new string[codes.Length];
+            for (int i = 0; i < codes.Length; i++) names[i] = Canonical[codes[i]];
+            return string.Join("+", names);
+        }
+
+        // The same with arrows drawn as arrows, for button labels.
+        public static string Label(ushort[] codes)
+        {
+            return Name(codes).Replace("Left", "\u2190").Replace("Right", "\u2192").Replace("Up", "\u2191").Replace("Down", "\u2193");
+        }
+    }
+
+    // Keyboard shortcuts shown as buttons, and the way to send them to the window that was in use.
     static class Shortcuts
     {
         public class Entry
         {
-            public string Glyph, Label, Description;
-            public ushort[] Keys;
+            public string Glyph, Keys, Label, Description;   // Keys is the typed form, for example "Ctrl+Win+Left"
+            public ushort[] Codes;
         }
 
-        const ushort Ctrl = 0x11, Shift = 0x10, Alt = 0x12, Win = 0x5B, Tab = 0x09, Esc = 0x1B;
-        const ushort Left = 0x25, Right = 0x27, D = 0x44, S = 0x53, V = 0x56, Period = 0xBE;
+        public const int MaxShortcuts = 24;
 
-        static Entry E(string glyph, string label, string description, params ushort[] keys)
+        // Pipes separate the fields of the saved file, so they cannot appear in the text.
+        static string Clean(string text, int max)
         {
-            return new Entry { Glyph = glyph, Label = label, Description = description, Keys = keys };
+            text = (text ?? "").Replace("|", " ").Replace("\r", " ").Replace("\n", " ").Trim();
+            return text.Length > max ? text.Substring(0, max) : text;
+        }
+
+        public static bool TryMake(string glyph, string keys, string description, out Entry entry, out string error)
+        {
+            entry = null;
+            ushort[] codes;
+            if (!KeyNames.TryParse(keys, out codes, out error)) return false;
+            glyph = Clean(glyph, 4);
+            entry = new Entry {
+                Glyph = glyph.Length == 0 ? "\u2328" : glyph, Codes = codes, Keys = KeyNames.Name(codes),
+                Label = KeyNames.Label(codes), Description = Clean(description, 60)
+            };
+            if (entry.Description.Length == 0) entry.Description = "Send " + entry.Label;
+            return true;
         }
 
         // The first two are the small left and right arrows that move between virtual desktops.
-        public static readonly Entry[] All = {
-            E("◀", "Ctrl+Win+←", "Go to the desktop on the left", Ctrl, Win, Left),
-            E("▶", "Ctrl+Win+→", "Go to the desktop on the right", Ctrl, Win, Right),
-            E("⇄", "Alt+Tab", "Switch to the previous app", Alt, Tab),
-            E("⧉", "Win+Tab", "Show all open windows and desktops", Win, Tab),
-            E("◧", "Win+←", "Snap the window to the left half", Win, Left),
-            E("◨", "Win+→", "Snap the window to the right half", Win, Right),
-            E("🖥", "Win+D", "Show or hide the desktop", Win, D),
-            E("✂", "Win+Shift+S", "Capture part of the screen", Win, Shift, S),
-            E("📋", "Win+V", "Clipboard history", Win, V),
-            E("📊", "Ctrl+Shift+Esc", "Open Task Manager", Ctrl, Shift, Esc),
-            E("🔍", "Win+S", "Search Windows", Win, S),
-            E("😀", "Win+.", "Emoji and symbols", Win, Period)
+        static readonly string[][] Built = {
+            new[] { "\u25C0", "Ctrl+Win+Left", "Go to the desktop on the left" },
+            new[] { "\u25B6", "Ctrl+Win+Right", "Go to the desktop on the right" },
+            new[] { "\u21C4", "Alt+Tab", "Switch to the previous app" },
+            new[] { "\u29C9", "Win+Tab", "Show all open windows and desktops" },
+            new[] { "\u25E7", "Win+Left", "Snap the window to the left half" },
+            new[] { "\u25E8", "Win+Right", "Snap the window to the right half" },
+            new[] { "\U0001F5A5", "Win+D", "Show or hide the desktop" },
+            new[] { "\u2702", "Win+Shift+S", "Capture part of the screen" },
+            new[] { "\U0001F4CB", "Win+V", "Clipboard history" },
+            new[] { "\U0001F4CA", "Ctrl+Shift+Esc", "Open Task Manager" },
+            new[] { "\U0001F50D", "Win+S", "Search Windows" },
+            new[] { "\U0001F600", "Win+.", "Emoji and symbols" }
         };
+
+        public static List<Entry> Defaults()
+        {
+            var list = new List<Entry>();
+            foreach (var row in Built)
+            {
+                Entry entry;
+                string error;
+                if (TryMake(row[0], row[1], row[2], out entry, out error)) list.Add(entry);
+            }
+            return list;
+        }
+
+        static string FilePath { get { return Path.Combine(Settings.Folder, "shortcuts.txt"); } }
+
+        // No file means the built-in list. A file replaces it, so users can remove built-in buttons too.
+        public static List<Entry> Load()
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return Defaults();
+                var list = new List<Entry>();
+                foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                {
+                    if (line.Trim().Length == 0 || line.TrimStart().StartsWith("#")) continue;
+                    var parts = line.Split(new[] { '|' }, 3);
+                    if (parts.Length < 2) continue;
+                    Entry entry;
+                    string error;
+                    if (TryMake(parts[0], parts[1], parts.Length > 2 ? parts[2] : "", out entry, out error)) list.Add(entry);
+                    if (list.Count == MaxShortcuts) break;
+                }
+                return list;
+            }
+            catch (IOException) { return Defaults(); }
+            catch (UnauthorizedAccessException) { return Defaults(); }
+        }
+
+        public static void Save(List<Entry> list)
+        {
+            try
+            {
+                Directory.CreateDirectory(Settings.Folder);
+                var lines = new List<string> { "# icon | keys | hint   (one shortcut per line)" };
+                foreach (var e in list) lines.Add(e.Glyph + " | " + e.Keys + " | " + e.Description);
+                File.WriteAllLines(FilePath, lines.ToArray(), new UTF8Encoding(false));
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public static void RestoreDefaults()
+        {
+            try { File.Delete(FilePath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         struct MouseInput { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
@@ -211,8 +359,8 @@ namespace MonitorOnScreen
 
         public static int InputSize { get { return Marshal.SizeOf(typeof(Input)); } }
 
-        // Arrow keys and the Windows key are "extended" keys.
-        public static bool IsExtended(ushort key) { return (key >= 0x25 && key <= 0x28) || key == Win; }
+        // Page and cursor keys, Insert, Delete and the Windows key are "extended" keys.
+        public static bool IsExtended(ushort key) { return (key >= 0x21 && key <= 0x28) || key == 0x2D || key == 0x2E || key == 0x5B; }
 
         // All keys go down in order and come up in reverse, in one call so nothing can slip between them.
         public static bool Send(ushort[] keys)
@@ -241,12 +389,14 @@ namespace MonitorOnScreen
         [DllImport("user32.dll")]
         static extern int SetWindowLong(IntPtr window, int index, int value);
 
-        // Clicking the widget then does not take the keyboard focus from the app being worked in,
-        // so a shortcut button acts on that app and not on the widget.
-        public static void NeverActivate(IntPtr window)
+        // With this on, clicking the widget does not take the keyboard focus from the app being worked in,
+        // so a shortcut button acts on that app and not on the widget. The settings pages turn it off,
+        // because typing in a text box needs the focus.
+        public static void NeverActivate(IntPtr window, bool on)
         {
             const int ExStyle = -20, NoActivate = 0x08000000;
-            SetWindowLong(window, ExStyle, GetWindowLong(window, ExStyle) | NoActivate);
+            int style = GetWindowLong(window, ExStyle);
+            SetWindowLong(window, ExStyle, on ? style | NoActivate : style & ~NoActivate);
         }
     }
 }

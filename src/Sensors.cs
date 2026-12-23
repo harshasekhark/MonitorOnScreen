@@ -25,6 +25,7 @@ namespace MonitorOnScreen
         public double DiskFree, DiskTotal;
         public string TopProcess;
         public TimeSpan Uptime;
+        public bool Lite;   // only the RAM figures are filled in
     }
 
     class Sensors
@@ -70,8 +71,18 @@ namespace MonitorOnScreen
         }
 
         // Each source is optional: a missing counter or tool leaves its value empty.
-        public Reading Read()
+        public Reading Read() { return Read(true); }
+
+        // While only the small icon is showing, just memory is read: the GPU counters, the process
+        // list, the network cards and the nvidia-smi tool are skipped.
+        public Reading Read(bool full)
         {
+            if (!full)
+            {
+                var lite = new Reading { Lite = true };
+                Try(() => ReadMemory(lite));
+                return lite;
+            }
             var r = new Reading { CpuName = cpuName, Threads = Environment.ProcessorCount };
             r.Uptime = TimeSpan.FromMilliseconds(GetTickCount64());
             Try(() => ReadMemory(r));

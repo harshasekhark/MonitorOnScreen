@@ -34,7 +34,23 @@ At the top of the panel:
 - **Brightness** slider for the monitor the widget is on, sent to the monitor over DDC/CI. If the slider is greyed out, turn **DDC/CI** on in the monitor's own menu. Built-in laptop screens are not supported.
 - **Shortcut buttons**, each with its keys as the label. Hover for a hint above the button. The first two arrows go to the desktop on the left or right (**Ctrl+Win+Left/Right**). The rest: **Alt+Tab**, **Win+Tab**, snap left and right, show desktop, screen capture, clipboard history, Task Manager, search and emoji.
 
-Clicking the widget does not take focus from your app, so a shortcut acts on the app you were using. Shortcuts are ignored while the child lock is on.
+### Your own shortcuts
+
+**⚙ > Shortcuts** lists every button with a ✕ to remove it. To add one, type an icon (one emoji or symbol), the keys and an optional hint, then press **Add shortcut** (or Enter). **Restore defaults** brings the built-in list back.
+
+Keys are joined with `+`, in any order and case: `Ctrl+Alt+T`, `Win+Shift+Left`, `F5`, `Ctrl+Plus`. Names: Ctrl, Shift, Alt, Win, A to Z, 0 to 9, F1 to F24, Tab, Esc, Enter, Space, Backspace, Delete, Insert, Home, End, PgUp, PgDn, arrows, PrintScreen, VolumeUp, VolumeDown, VolumeMute, PlayPause, NextTrack, PrevTrack and punctuation such as `.` or `,`. Up to 24 shortcuts.
+
+They are saved in `%APPDATA%\MonitorOnScreen\shortcuts.txt`, one per line as `icon | keys | hint`, so you can also edit the file by hand. Lines that cannot be read are skipped.
+
+### Colors
+
+**⚙ > Colors** has ready-made themes, and three colors you can type as hex codes: accent (borders, bars, lock button), background, and buttons and fields. A color applies as soon as the code is complete. Text turns dark or light by itself to stay readable, so light backgrounds work too.
+
+Clicking the widget does not take focus from your app, so a shortcut acts on the app you were using. (The settings pages do take focus, because typing needs it.) Shortcuts are ignored while the child lock is on.
+
+## Light on resources
+
+While only the round icon shows, the app reads memory only, every 4 seconds. Full readings (CPU, GPU, network, disk, biggest process) start when the panel opens and stop when it closes or settings open. A tall panel scrolls instead of running off a short screen.
 
 ## Icon
 

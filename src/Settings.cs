@@ -15,6 +15,7 @@ namespace MonitorOnScreen
         public double Top = double.NaN;
         public string IconStyle = "kid";      // "kid", "ram", "photo" or the name of a built-in icon
         public bool RamOnIcon = true;
+        public string AccentColor = Theme.DefaultAccent, PanelColor = Theme.DefaultPanel, ButtonColor = Theme.DefaultButton;
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "MonitorOnScreen";
@@ -31,7 +32,7 @@ namespace MonitorOnScreen
             }
         }
 
-        static string Folder { get { return Path.GetDirectoryName(FilePath); } }
+        public static string Folder { get { return Path.GetDirectoryName(FilePath); } }
         public static string PhotoPath { get { return Path.Combine(Folder, "icon.png"); } }
 
         public static Settings Load()
@@ -44,6 +45,9 @@ namespace MonitorOnScreen
                     var parts = line.Split(new[] { '=' }, 2);
                     if (parts.Length != 2) continue;
                     if (parts[0] == "iconStyle") { s.IconStyle = parts[1]; continue; }
+                    if (parts[0] == "accentColor") { s.AccentColor = Theme.Normalize(parts[1]) ?? s.AccentColor; continue; }
+                    if (parts[0] == "panelColor") { s.PanelColor = Theme.Normalize(parts[1]) ?? s.PanelColor; continue; }
+                    if (parts[0] == "buttonColor") { s.ButtonColor = Theme.Normalize(parts[1]) ?? s.ButtonColor; continue; }
                     double number;
                     if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out number)) continue;
                     switch (parts[0])
@@ -77,7 +81,10 @@ namespace MonitorOnScreen
                     "left=" + Left.ToString("R", c),
                     "top=" + Top.ToString("R", c),
                     "iconStyle=" + IconStyle,
-                    "ramOnIcon=" + (RamOnIcon ? "1" : "0")
+                    "ramOnIcon=" + (RamOnIcon ? "1" : "0"),
+                    "accentColor=" + AccentColor,
+                    "panelColor=" + PanelColor,
+                    "buttonColor=" + ButtonColor
                 });
             }
             catch (IOException) { }

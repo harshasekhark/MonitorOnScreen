@@ -2,14 +2,28 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MonitorOnScreen" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" Width="64" Height="64"
-        FontFamily="Segoe UI" FontSize="12" Foreground="#E8ECF2" UseLayoutRounding="True">
+        FontFamily="Segoe UI" FontSize="12" Foreground="{DynamicResource TextBrush}" UseLayoutRounding="True">
   <Window.Resources>
+    <!-- Colours the user can change. Widget.cs replaces these at run time, and everything below follows. -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#4F8DF7"/>
+    <SolidColorBrush x:Key="AccentStrongBrush" Color="#3F71C6"/>
+    <SolidColorBrush x:Key="HeadingBrush" Color="#8FB8FF"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#1B202B"/>
+    <SolidColorBrush x:Key="ButtonBrush" Color="#2F3848"/>
+    <SolidColorBrush x:Key="TrackBrush" Color="#333B4A"/>
+    <SolidColorBrush x:Key="EdgeBrush" Color="#39435A"/>
+    <SolidColorBrush x:Key="ShadeBrush" Color="#CC1B202B"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#E8ECF2"/>
+    <SolidColorBrush x:Key="ButtonTextBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#9AA6B8"/>
+    <SolidColorBrush x:Key="WarnBrush" Color="#FFC56B"/>
+
     <Style TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#E8ECF2"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
     <Style x:Key="Heading" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#8FB8FF"/>
+      <Setter Property="Foreground" Value="{DynamicResource HeadingBrush}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Margin" Value="0,9,0,2"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -19,12 +33,12 @@
       <Setter Property="Maximum" Value="100"/>
       <Setter Property="Margin" Value="0,3,0,0"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Background" Value="#333B4A"/>
-      <Setter Property="Foreground" Value="#4F8DF7"/>
+      <Setter Property="Background" Value="{DynamicResource TrackBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
     </Style>
     <Style TargetType="Button">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="Background" Value="#2F3848"/>
+      <Setter Property="Foreground" Value="{DynamicResource ButtonTextBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource ButtonBrush}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="10,6"/>
       <Setter Property="Template">
@@ -43,30 +57,39 @@
       </Setter>
     </Style>
     <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#E8ECF2"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="Margin" Value="0,5,0,0"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Background" Value="{DynamicResource ButtonBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource ButtonTextBrush}"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource ButtonTextBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource EdgeBrush}"/>
+      <Setter Property="Padding" Value="5,4"/>
     </Style>
   </Window.Resources>
 
   <Grid x:Name="Root">
-    <Border x:Name="Icon" Width="64" Height="64" CornerRadius="32" Background="#1B202B"
-            BorderBrush="#4F8DF7" BorderThickness="3" Cursor="SizeAll">
+    <Border x:Name="Icon" Width="64" Height="64" CornerRadius="32" Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3" Cursor="SizeAll">
       <Grid>
         <Ellipse x:Name="IconPhoto" Width="58" Height="58" Visibility="Collapsed"/>
         <TextBlock x:Name="IconGlyph" FontFamily="Segoe MDL2 Assets" FontSize="26" Margin="0,0,0,6"
                    HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
         <Border x:Name="IconShade" CornerRadius="7" Padding="5,0" HorizontalAlignment="Center" VerticalAlignment="Center">
           <StackPanel>
-            <TextBlock x:Name="IconTop" Text="RAM" FontSize="9" Foreground="#9AA6B8" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="IconTop" Text="RAM" FontSize="9" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
             <TextBlock x:Name="IconValue" Text="--" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center"/>
           </StackPanel>
         </Border>
       </Grid>
     </Border>
 
-    <Border x:Name="Panel" Width="320" Visibility="Collapsed" CornerRadius="12" Background="#1B202B"
-            BorderBrush="#39435A" BorderThickness="1" Padding="14,10,14,14" VerticalAlignment="Top">
-      <StackPanel>
+    <Border x:Name="Panel" Width="320" Visibility="Collapsed" CornerRadius="12" Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" Padding="14,10,4,14" VerticalAlignment="Top">
+      <!-- Scrolls only when the content is taller than the screen. -->
+      <ScrollViewer x:Name="PanelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,10,0">
         <DockPanel>
           <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="✕" ToolTip="Close the app (reopen it from the Start menu)" Padding="8,3" Margin="6,0,0,0"/>
           <Button x:Name="MinimizeButton" DockPanel.Dock="Right" Content="—" ToolTip="Minimize to icon" Padding="8,3" Margin="6,0,0,0"/>
@@ -86,17 +109,18 @@
             <TextBlock DockPanel.Dock="Left" Width="34" Text="☀" FontFamily="Segoe UI Symbol" FontSize="18" TextAlignment="Center" VerticalAlignment="Center"/>
             <Slider x:Name="BrightnessSlider" Minimum="0" Maximum="100" Margin="8,0" VerticalAlignment="Center" ToolTip="Monitor brightness"/>
           </DockPanel>
-          <TextBlock x:Name="BrightnessNote" Foreground="#FFC56B" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="Collapsed"
+          <TextBlock x:Name="BrightnessNote" Foreground="{DynamicResource WarnBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0" Visibility="Collapsed"
                      Text="Brightness needs DDC/CI turned on in this monitor's own menu."/>
           <TextBlock Style="{StaticResource Heading}" Text="Shortcuts"/>
           <UniformGrid x:Name="ShortcutGrid" Columns="4" Margin="0,2,0,0"/>
+          <TextBlock x:Name="NoShortcutsNote" Foreground="{DynamicResource MutedBrush}" Text="No shortcuts yet. Add them in settings." Visibility="Collapsed"/>
         </StackPanel>
 
         <StackPanel x:Name="Stats">
           <TextBlock Style="{StaticResource Heading}" Text="Memory"/>
           <TextBlock x:Name="RamText"/>
           <ProgressBar x:Name="RamBar"/>
-          <TextBlock x:Name="TopText" Foreground="#9AA6B8" Margin="0,3,0,0"/>
+          <TextBlock x:Name="TopText" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0"/>
 
           <TextBlock x:Name="CpuName" Style="{StaticResource Heading}" Text="CPU"/>
           <TextBlock x:Name="CpuText"/>
@@ -118,24 +142,88 @@
         </StackPanel>
 
         <StackPanel x:Name="SettingsPanel" Visibility="Collapsed">
-          <TextBlock Style="{StaticResource Heading}" Text="Icon"/>
-          <WrapPanel x:Name="IconList"/>
-          <Button x:Name="PhotoButton" Content="Upload my own photo..." Margin="0,6,0,0"/>
-          <CheckBox x:Name="RamOnIconBox" Content="Show RAM % on the icon"/>
-          <TextBlock Style="{StaticResource Heading}" Text="Transparency"/>
-          <TextBlock x:Name="OpacityText"/>
-          <Slider x:Name="OpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"/>
-          <CheckBox x:Name="SolidBox" Content="Fully solid while the mouse is over it"/>
-          <CheckBox x:Name="TopBox" Content="Always on top"/>
-          <CheckBox x:Name="StartupBox" Content="Start with Windows"/>
-          <TextBlock Style="{StaticResource Heading}" Text="Child lock"/>
-          <TextBlock x:Name="MinutesText"/>
-          <Slider x:Name="MinutesSlider" Minimum="5" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True"/>
+          <UniformGrid Columns="3" Margin="0,8,0,0">
+            <Button x:Name="GeneralTab" Content="General" Margin="0,0,4,0" Padding="4,4"/>
+            <Button x:Name="ShortcutsTab" Content="Shortcuts" Margin="0,0,4,0" Padding="4,4"/>
+            <Button x:Name="ColorsTab" Content="Colors" Padding="4,4"/>
+          </UniformGrid>
+
+          <StackPanel x:Name="GeneralPanel">
+            <TextBlock Style="{StaticResource Heading}" Text="Icon"/>
+            <WrapPanel x:Name="IconList"/>
+            <Button x:Name="PhotoButton" Content="Upload my own photo..." Margin="0,6,0,0"/>
+            <CheckBox x:Name="RamOnIconBox" Content="Show RAM % on the icon"/>
+            <TextBlock Style="{StaticResource Heading}" Text="Transparency"/>
+            <TextBlock x:Name="OpacityText"/>
+            <Slider x:Name="OpacitySlider" Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"/>
+            <CheckBox x:Name="SolidBox" Content="Fully solid while the mouse is over it"/>
+            <CheckBox x:Name="TopBox" Content="Always on top"/>
+            <CheckBox x:Name="StartupBox" Content="Start with Windows"/>
+            <TextBlock Style="{StaticResource Heading}" Text="Child lock"/>
+            <TextBlock x:Name="MinutesText"/>
+            <Slider x:Name="MinutesSlider" Minimum="5" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True"/>
+          </StackPanel>
+
+          <StackPanel x:Name="ShortcutsPanel" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Heading}" Text="Your shortcuts"/>
+            <StackPanel x:Name="ShortcutList"/>
+            <TextBlock Style="{StaticResource Heading}" Text="Add a shortcut"/>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="56"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="Icon" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="NewIcon" MaxLength="4" ToolTip="One emoji or symbol, for example 🎵"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                <TextBlock Text="Keys, like Ctrl+Alt+T" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBox x:Name="NewKeys" MaxLength="40" ToolTip="Ctrl, Shift, Alt, Win, letters, digits, F1-F24, arrows, Tab, Esc, Enter, Space, Home, End, PgUp, PgDn, Delete, VolumeUp, PlayPause..."/>
+              </StackPanel>
+            </Grid>
+            <TextBlock Text="Hint shown on hover (optional)" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
+            <TextBox x:Name="NewHint" MaxLength="60"/>
+            <TextBlock x:Name="ShortcutError" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+            <DockPanel Margin="0,8,0,0" LastChildFill="False">
+              <Button x:Name="AddShortcutButton" DockPanel.Dock="Left" Content="Add shortcut" Padding="12,5"/>
+              <Button x:Name="RestoreShortcutsButton" DockPanel.Dock="Right" Content="Restore defaults" Padding="12,5"/>
+            </DockPanel>
+            <TextBlock Foreground="{DynamicResource MutedBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Text="Write Plus for the plus key. Saved in shortcuts.txt next to your settings; you can edit that file too."/>
+          </StackPanel>
+
+          <StackPanel x:Name="ColorsPanel" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource Heading}" Text="Themes"/>
+            <WrapPanel x:Name="ThemeList"/>
+            <TextBlock Style="{StaticResource Heading}" Text="Your own colors"/>
+            <DockPanel Margin="0,4,0,0">
+              <Border x:Name="AccentSwatch" DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" BorderBrush="#808A9A" BorderThickness="1"/>
+              <TextBox x:Name="AccentBox" DockPanel.Dock="Right" Width="90" MaxLength="7"/>
+              <TextBlock Text="Accent (highlights)" Margin="8,0,6,0" VerticalAlignment="Center"/>
+            </DockPanel>
+            <DockPanel Margin="0,6,0,0">
+              <Border x:Name="PanelSwatch" DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" BorderBrush="#808A9A" BorderThickness="1"/>
+              <TextBox x:Name="PanelBox" DockPanel.Dock="Right" Width="90" MaxLength="7"/>
+              <TextBlock Text="Background" Margin="8,0,6,0" VerticalAlignment="Center"/>
+            </DockPanel>
+            <DockPanel Margin="0,6,0,0">
+              <Border x:Name="ButtonSwatch" DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="11" BorderBrush="#808A9A" BorderThickness="1"/>
+              <TextBox x:Name="ButtonBox" DockPanel.Dock="Right" Width="90" MaxLength="7"/>
+              <TextBlock Text="Buttons and fields" Margin="8,0,6,0" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="ColorError" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"
+                       Text="Use six hex digits, like #4F8DF7."/>
+            <TextBlock Foreground="{DynamicResource MutedBrush}" FontSize="10" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Text="Text turns dark or light by itself so it stays readable."/>
+            <Button x:Name="ResetColorsButton" Content="Reset colors" Margin="0,8,0,0"/>
+          </StackPanel>
         </StackPanel>
 
-        <TextBlock x:Name="LockNote" Margin="0,10,0,0" Foreground="#FFC56B" TextWrapping="Wrap" Visibility="Collapsed"/>
-        <Button x:Name="LockButton" Margin="0,10,0,0" Background="#2F6FE4" FontWeight="SemiBold"/>
+        <TextBlock x:Name="LockNote" Margin="0,10,0,0" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <Button x:Name="LockButton" Margin="0,10,0,0" FontWeight="SemiBold"/>
       </StackPanel>
+      </ScrollViewer>
     </Border>
   </Grid>
 </Window>

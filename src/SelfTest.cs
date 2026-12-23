@@ -31,12 +31,14 @@ namespace MonitorOnScreen
                 Check(!keyboard.Locked && keyboard.Remaining == TimeSpan.Zero, "starts unlocked");
 
             Check(Shortcuts.InputSize == 40, "keyboard input record has the 64-bit Windows size");
-            Check(Shortcuts.All.Length > 2 && Shortcuts.All[0].Label == "Ctrl+Win+\u2190" && Shortcuts.All[1].Label == "Ctrl+Win+\u2192",
-                "first two shortcuts are the desktop left and right arrows");
+            var defaults = Shortcuts.Defaults();
+            Check(defaults.Count == 12 && defaults[0].Label == "Ctrl+Win+\u2190" && defaults[1].Label == "Ctrl+Win+\u2192",
+                "built-in shortcuts start with the desktop left and right arrows");
             bool tidy = true;
-            foreach (var entry in Shortcuts.All) tidy &= entry.Keys.Length >= 2 && entry.Label.Length > 0 && entry.Description.Length > 0;
-            Check(tidy, "every shortcut has keys, a label and a hint");
-            Check(Shortcuts.IsExtended(0x25) && Shortcuts.IsExtended(0x5B) && !Shortcuts.IsExtended(0x09), "arrows and Win are extended keys");
+            foreach (var entry in defaults) tidy &= entry.Codes.Length >= 2 && entry.Label.Length > 0 && entry.Description.Length > 0;
+            Check(tidy, "every built-in shortcut has keys, a label and a hint");
+            ShortcutAndColorChecks();
+            Check(Shortcuts.IsExtended(0x25) && Shortcuts.IsExtended(0x5B) && Shortcuts.IsExtended(0x2E) && !Shortcuts.IsExtended(0x09), "arrows, Delete and Win are extended keys");
             int level;
             bool muted;
             Console.WriteLine("INFO volume " + (Volume.TryRead(out level, out muted) ? level + "%" + (muted ? " muted" : "") : "not available"));
@@ -97,12 +99,15 @@ namespace MonitorOnScreen
             var visual = new DrawingVisual();
             using (var canvas = visual.RenderOpen())
             {
-                canvas.DrawRectangle(Brushes.White, null, new Rect(0, 0, 760, 640));
-                Draw(canvas, reading, "Icon", false, 10);
-                Draw(canvas, reading, "Panel", false, 90);
-                Draw(canvas, reading, "Panel", true, 425);
+                canvas.DrawRectangle(Brushes.White, null, new Rect(0, 0, 1100, 720));
+                var light = Theme.Presets[Theme.Presets.Length - 1];
+                Draw(canvas, reading, "Icon", null, 10, new Settings());
+                Draw(canvas, reading, "Panel", null, 90, new Settings());
+                Draw(canvas, reading, "Panel", "General", 425, new Settings());
+                Draw(canvas, reading, "Panel", "Shortcuts", 760, new Settings());
+                Draw(canvas, reading, "Panel", "Colors", 760, new Settings { AccentColor = light.Accent, PanelColor = light.Panel, ButtonColor = light.Button }, 340);
             }
-            var bitmap = new RenderTargetBitmap(760, 640, 96, 96, PixelFormats.Pbgra32);
+            var bitmap = new RenderTargetBitmap(1100, 720, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bitmap));
@@ -110,11 +115,64 @@ namespace MonitorOnScreen
             return 0;
         }
 
-        static void Draw(DrawingContext canvas, Reading reading, string part, bool settingsPage, double x)
+        static void ShortcutAndColorChecks()
         {
-            var widget = new Widget(new Settings());
+            Shortcuts.Entry entry;
+            string error;
+            Check(Shortcuts.TryMake("x", "win+ctrl+left", "", out entry, out error) && entry.Keys == "Ctrl+Win+Left" && entry.Label == "Ctrl+Win+\u2190",
+                "keys are read in any order and case, and sorted modifiers first");
+            Check(Shortcuts.TryMake("x", "Win+Plus", "", out entry, out error) && entry.Keys == "Win+=", "Plus names the plus key");
+            Check(Shortcuts.TryMake("", "F5", "", out entry, out error) && entry.Codes.Length == 1 && entry.Description.Length > 0 && entry.Glyph.Length > 0,
+                "a single key works, with a default icon and hint");
+            foreach (var bad in new[] { "", "   ", "Ctrl++T", "Ctrl+Foo", "A+B", "Ctrl+Ctrl", "Ctrl+Shift+Alt+Win+A+B" })
+                Check(!Shortcuts.TryMake("x", bad, "", out entry, out error) && !string.IsNullOrEmpty(error), "rejects keys \"" + bad + "\"");
+
+            var folder = Path.Combine(Path.GetTempPath(), "MonitorOnScreen-test-" + Guid.NewGuid().ToString("N"));
+            Settings.FolderOverride = folder;
+            try
+            {
+                Check(Shortcuts.Load().Count == 12, "no shortcuts file means the built-in list");
+                var list = Shortcuts.Defaults();
+                Shortcuts.TryMake("\U0001F3B5", "Ctrl+Alt+T", "Open | the terminal", out entry, out error);
+                list.Add(entry);
+                Shortcuts.Save(list);
+                var back = Shortcuts.Load();
+                Check(back.Count == 13 && back[12].Keys == "Ctrl+Alt+T" && back[12].Glyph == "\U0001F3B5" && back[12].Description == "Open   the terminal",
+                    "added shortcuts are saved and loaded again");
+                File.AppendAllText(Path.Combine(folder, "shortcuts.txt"), "\nnot a shortcut\n# comment\nx | Ctrl+Nope | broken\n");
+                Check(Shortcuts.Load().Count == 13, "broken lines in the shortcuts file are skipped");
+                Shortcuts.Save(new System.Collections.Generic.List<Shortcuts.Entry>());
+                Check(Shortcuts.Load().Count == 0, "removing every shortcut is remembered");
+                Shortcuts.RestoreDefaults();
+                Check(Shortcuts.Load().Count == 12, "restore defaults brings the built-in list back");
+
+                var settings = new Settings { AccentColor = "#112233", PanelColor = "#F0F0F0", ButtonColor = "#445566" };
+                settings.Save();
+                var loaded = Settings.Load();
+                Check(loaded.AccentColor == "#112233" && loaded.PanelColor == "#F0F0F0" && loaded.ButtonColor == "#445566", "colors survive a restart");
+                File.WriteAllText(Path.Combine(folder, "settings.txt"), "accentColor=banana\npanelColor=12345\n");
+                loaded = Settings.Load();
+                Check(loaded.AccentColor == Theme.DefaultAccent && loaded.PanelColor == Theme.DefaultPanel, "bad colors fall back to the defaults");
+            }
+            finally
+            {
+                Settings.FolderOverride = null;
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+
+            Check(Theme.Normalize("4f8df7") == "#4F8DF7" && Theme.Normalize(" #4f8df7 ") == "#4F8DF7", "color codes are tidied");
+            Check(Theme.Normalize("#12345") == null && Theme.Normalize("zzzzzz") == null && Theme.Normalize(null) == null, "bad color codes are refused");
+            Check(Theme.TextOn(Colors.White).R < 100 && Theme.TextOn(Colors.Black).R > 200, "text turns dark on light colors and light on dark ones");
+
+            var lite = new Sensors().Read(false);
+            Check(lite.Lite && lite.RamTotal > 0 && lite.CpuName == null, "the light reading has memory only");
+        }
+
+        static void Draw(DrawingContext canvas, Reading reading, string part, string page, double x, Settings settings, double y = 10)
+        {
+            var widget = new Widget(settings);
             widget.Show(reading);
-            if (settingsPage) widget.ShowSettings(true);
+            if (page != null) widget.ShowPage(page);
             var element = (Grid)widget.Window.Content;
             widget.Window.Content = null;
             ((Border)widget.Window.FindName("Icon")).Visibility = part == "Icon" ? Visibility.Visible : Visibility.Collapsed;
@@ -127,7 +185,7 @@ namespace MonitorOnScreen
             element.UpdateLayout();
             var bitmap = new RenderTargetBitmap((int)element.DesiredSize.Width, (int)element.DesiredSize.Height, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(element);
-            canvas.DrawImage(bitmap, new Rect(x, 10, bitmap.PixelWidth, bitmap.PixelHeight));
+            canvas.DrawImage(bitmap, new Rect(x, y, bitmap.PixelWidth, bitmap.PixelHeight));
         }
     }
 }
