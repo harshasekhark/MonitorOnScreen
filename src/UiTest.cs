@@ -165,6 +165,10 @@ namespace MonitorOnScreen
                 Check(NoActivate(w), "closing settings gives the focus rules back");
                 ((Slider)w.FindName("MinutesSlider")).Value = 45;
                 Check(settings.LockMinutes == 45, "lock time slider works");
+                ((Slider)w.FindName("PictureSizeSlider")).Value = 5;
+                Check(settings.PictureSize == 5 && widget.Pops.SizeStep == 5 && ((TextBlock)w.FindName("PictureSizeText")).Text.EndsWith("XXXL"), "picture size slider works");
+                ((Slider)w.FindName("PictureSizeSlider")).Value = 1;
+                widget.Pops.CloseAll();
 
                 var glyph = (TextBlock)w.FindName("IconGlyph");
                 int count = 0;

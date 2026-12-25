@@ -62,7 +62,7 @@ The default is the kid logo (drawn by `assets/make-logo.ps1`). In settings, pick
 Click **Child lock keyboard**. The keyboard is ignored until the time is up (30 minutes by default).
 To unlock early, hold the unlock button for 2 seconds, or press **Ctrl+Alt+U**.
 
-While locked, every key press pops up a small colored picture in a random place on the screen, for a child to enjoy: A is an apple, B a ball, C a cat, and so on through Z, plus pictures for digits and other keys. The pictures ignore the mouse, fade after about two seconds, and are drawn from the emoji font that ships with Windows (the colored layers are read from its COLR and CPAL tables). Turn them off in settings with **Show a picture for each key pressed while locked**.
+While locked, every key press pops up a small colored picture in a random place on the screen, for a child to enjoy: A is an apple, B a ball, C a cat, and so on through Z, plus pictures for digits and other keys. The pictures ignore the mouse, fade after about two seconds, and are drawn from the emoji font that ships with Windows (the colored layers are read from its COLR and CPAL tables). Choose the size in settings (**Picture size**: Small, Medium, Large, XL, XXL or XXXL; moving the slider shows a sample), or turn them off with **Show a picture for each key pressed while locked**.
 
 Limits:
 

@@ -47,6 +47,13 @@ namespace MonitorOnScreen
         const int LifeMilliseconds = 1800;
         const int MinGapMilliseconds = 60;
 
+        // Average picture height in device-independent pixels for each size step; each picture varies by about a fifth.
+        public static readonly string[] SizeNames = { "Small", "Medium", "Large", "XL", "XXL", "XXXL" };
+        public static readonly int[] SizePixels = { 40, 72, 110, 160, 230, 320 };
+        public const int DefaultSize = 1;
+
+        public int SizeStep = DefaultSize;
+
         readonly Random dice = new Random();
         readonly List<Window> live = new List<Window>();
         int lastTick;
@@ -79,16 +86,18 @@ namespace MonitorOnScreen
         }
 
         // Called on the interface thread.
-        public void Show(int key)
+        public void Show(int key) { Show(key, false); }
+
+        void Show(int key, bool preview)
         {
             int now = Environment.TickCount;
-            if (now - lastTick < MinGapMilliseconds) return;
+            if (!preview && now - lastTick < MinGapMilliseconds) return;
             lastTick = now;
             Shown++;
 
             while (live.Count >= MaxVisible) { live[0].Close(); live.RemoveAt(0); }
 
-            double size = 48 + dice.Next(48);
+            double size = SizePixels[Math.Max(0, Math.Min(SizePixels.Length - 1, SizeStep))] * (0.8 + dice.NextDouble() * 0.4);
             var area = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
                                 SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
             var window = new Window
@@ -139,6 +148,9 @@ namespace MonitorOnScreen
                 for (int k = 0x30; k <= 0x39; k++) EmojiArt.Get(KeyPictures.For(k).Emoji);
             });
         }
+
+        // One sample picture, so the size slider shows what it means.
+        public void Preview() { Show(0x41, true); }
 
         public int Visible { get { return live.Count; } }
         public int Shown { get; private set; }   // how many pictures have popped up so far

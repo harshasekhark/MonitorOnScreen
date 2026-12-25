@@ -68,7 +68,12 @@ namespace MonitorOnScreen
             var back = Settings.Load();
             Check(back.Opacity == 0.4 && back.LockMinutes == 45 && back.Left == 12 && back.Top == 34
                 && back.IconStyle == "heart" && !back.RamOnIcon && !back.AlwaysOnTop, "settings survive a restart");
-            Check(Settings.Load().KeyPictures, "key pictures are on by default");
+            new Settings { PictureSize = 5 }.Save();
+            Check(Settings.Load().PictureSize == 5, "picture size survives a restart");
+            File.WriteAllText(Path.Combine(Settings.Folder, "settings.txt"), "pictureSize=99\n");
+            Check(Settings.Load().PictureSize == 5, "a picture size out of range is pulled back in");
+            new Settings().Save();
+            Check(Settings.Load().KeyPictures && Settings.Load().PictureSize == KeyPops.DefaultSize, "key pictures are on by default, at medium size");
             File.WriteAllText(Path.Combine(folder, "settings.txt"), "opacity=0\nlockMinutes=99999\nrubbish\nleft=abc");
             back = Settings.Load();
             Check(back.Opacity == 0.2 && back.LockMinutes == 240 && double.IsNaN(back.Left), "bad settings are kept in range");
@@ -177,6 +182,9 @@ namespace MonitorOnScreen
             Check(Theme.Normalize("#12345") == null && Theme.Normalize("zzzzzz") == null && Theme.Normalize(null) == null, "bad color codes are refused");
             Check(Theme.TextOn(Colors.White).R < 100 && Theme.TextOn(Colors.Black).R > 200, "text turns dark on light colors and light on dark ones");
 
+            bool growing = KeyPops.SizeNames.Length == 6 && KeyPops.SizePixels.Length == 6;
+            for (int i = 1; i < KeyPops.SizePixels.Length; i++) growing &= KeyPops.SizePixels[i] > KeyPops.SizePixels[i - 1];
+            Check(growing && KeyPops.SizeNames[0] == "Small" && KeyPops.SizeNames[5] == "XXXL", "six picture sizes from Small to XXXL");
             var seen = new System.Collections.Generic.HashSet<string>();
             bool lettersOk = true;
             for (int k = 0x41; k <= 0x5A; k++)

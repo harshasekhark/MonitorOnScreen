@@ -170,6 +170,8 @@
             <TextBlock Style="{StaticResource Heading}" Text="Child lock"/>
             <TextBlock x:Name="MinutesText"/>
             <Slider x:Name="MinutesSlider" Minimum="5" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True"/>
+            <TextBlock x:Name="PictureSizeText" Margin="0,6,0,0"/>
+            <Slider x:Name="PictureSizeSlider" Minimum="0" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight"/>
             <CheckBox x:Name="KeyPicturesBox" Content="Show a picture for each key pressed while locked" Margin="0,6,0,0"/>
           </StackPanel>
 

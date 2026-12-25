@@ -15,6 +15,7 @@ namespace MonitorOnScreen
         public double Top = double.NaN;
         public string IconStyle = "kid";      // "kid", "ram", "photo" or the name of a built-in icon
         public bool RamOnIcon = true;
+        public int PictureSize = KeyPops.DefaultSize;   // 0 (small) to 5 (XXXL)
         public bool KeyPictures = true;       // pictures pop up on screen for key presses while the keyboard is locked
         public string AccentColor = Theme.DefaultAccent, PanelColor = Theme.DefaultPanel, ButtonColor = Theme.DefaultButton;
 
@@ -61,6 +62,7 @@ namespace MonitorOnScreen
                         case "top": s.Top = number; break;
                         case "ramOnIcon": s.RamOnIcon = number != 0; break;
                         case "keyPictures": s.KeyPictures = number != 0; break;
+                        case "pictureSize": s.PictureSize = (int)Math.Max(0, Math.Min(KeyPops.SizePixels.Length - 1, number)); break;
                     }
                 }
             }
@@ -85,6 +87,7 @@ namespace MonitorOnScreen
                     "iconStyle=" + IconStyle,
                     "ramOnIcon=" + (RamOnIcon ? "1" : "0"),
                     "keyPictures=" + (KeyPictures ? "1" : "0"),
+                    "pictureSize=" + PictureSize.ToString(c),
                     "accentColor=" + AccentColor,
                     "panelColor=" + PanelColor,
                     "buttonColor=" + ButtonColor

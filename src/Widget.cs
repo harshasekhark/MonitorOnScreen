@@ -114,6 +114,15 @@ namespace MonitorOnScreen
             opacity.Value = settings.Opacity * 100;
             opacity.ValueChanged += (s, e) => { settings.Opacity = opacity.Value / 100; ApplyOpacity(); LabelSettings(); };
 
+            var pictureSize = Find<Slider>("PictureSizeSlider");
+            pictureSize.Value = settings.PictureSize;
+            pops.SizeStep = settings.PictureSize;
+            pictureSize.ValueChanged += (s, e) =>
+            {
+                settings.PictureSize = pops.SizeStep = (int)pictureSize.Value;
+                LabelSettings();
+                if (settings.KeyPictures && settingsOpen) pops.Preview();   // shows the size right away
+            };
             var minutes = Find<Slider>("MinutesSlider");
             minutes.Value = settings.LockMinutes;
             minutes.ValueChanged += (s, e) => { settings.LockMinutes = (int)minutes.Value; LabelSettings(); UpdateLock(); };
@@ -766,6 +775,7 @@ namespace MonitorOnScreen
         void LabelSettings()
         {
             Text("OpacityText", (settings.Opacity * 100).ToString("0") + "% visible");
+            Text("PictureSizeText", "Picture size: " + KeyPops.SizeNames[settings.PictureSize]);
             Text("MinutesText", "Unlock automatically after " + settings.LockMinutes + " minutes");
         }
 
