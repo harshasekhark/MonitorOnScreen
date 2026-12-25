@@ -220,6 +220,13 @@ namespace MonitorOnScreen
                 Check(widget.Keyboard.Locked, "button locks the keyboard");
                 Check(!KeyArrives(), "keys are blocked while locked");
                 Check(widget.Keyboard.Remaining.TotalMinutes > 29, "countdown starts at 30 minutes");
+                int before = widget.Pops.Shown;   // the test key above may still have its picture showing
+                Send(0x41, true); Send(0x41, false);
+                Pump(500);
+                Check(widget.Pops.Shown == before + 1, "a key pressed while locked pops up a picture");
+                Send(0x42, true); Pump(100); Send(0x42, true); Send(0x42, false);
+                Pump(300);
+                Check(widget.Pops.Shown == before + 2, "holding a key down shows only one picture");
 
                 Mouse_(button, UIElement.PreviewMouseLeftButtonDownEvent);
                 Pump(800);

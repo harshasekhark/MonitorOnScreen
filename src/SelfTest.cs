@@ -68,6 +68,7 @@ namespace MonitorOnScreen
             var back = Settings.Load();
             Check(back.Opacity == 0.4 && back.LockMinutes == 45 && back.Left == 12 && back.Top == 34
                 && back.IconStyle == "heart" && !back.RamOnIcon && !back.AlwaysOnTop, "settings survive a restart");
+            Check(Settings.Load().KeyPictures, "key pictures are on by default");
             File.WriteAllText(Path.Combine(folder, "settings.txt"), "opacity=0\nlockMinutes=99999\nrubbish\nleft=abc");
             back = Settings.Load();
             Check(back.Opacity == 0.2 && back.LockMinutes == 240 && double.IsNaN(back.Left), "bad settings are kept in range");
@@ -106,6 +107,18 @@ namespace MonitorOnScreen
                 Draw(canvas, reading, "Panel", "General", 425, new Settings());
                 Draw(canvas, reading, "Panel", "Shortcuts", 760, new Settings());
                 Draw(canvas, reading, "Panel", "Colors", 760, new Settings { AccentColor = light.Accent, PanelColor = light.Panel, ButtonColor = light.Button }, 340);
+                double px = 10;
+                foreach (var key in new[] { 0x41, 0x42, 0x43, 0x5A, 0x35, 0x20 })
+                {
+                    var pop = KeyPops.Build(KeyPictures.For(key), 64, Colors.White);
+                    pop.Measure(new Size(200, 200));
+                    pop.Arrange(new Rect(pop.DesiredSize));
+                    var shot = new RenderTargetBitmap((int)Math.Ceiling(pop.DesiredSize.Width), (int)Math.Ceiling(pop.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32);
+                    shot.Render(pop);
+                    canvas.DrawRectangle(Brushes.DimGray, null, new Rect(px - 5, 595, shot.PixelWidth + 10, shot.PixelHeight + 10));
+                    canvas.DrawImage(shot, new Rect(px, 600, shot.PixelWidth, shot.PixelHeight));
+                    px += 90;
+                }
             }
             var bitmap = new RenderTargetBitmap(1100, 720, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(visual);
@@ -163,6 +176,21 @@ namespace MonitorOnScreen
             Check(Theme.Normalize("4f8df7") == "#4F8DF7" && Theme.Normalize(" #4f8df7 ") == "#4F8DF7", "color codes are tidied");
             Check(Theme.Normalize("#12345") == null && Theme.Normalize("zzzzzz") == null && Theme.Normalize(null) == null, "bad color codes are refused");
             Check(Theme.TextOn(Colors.White).R < 100 && Theme.TextOn(Colors.Black).R > 200, "text turns dark on light colors and light on dark ones");
+
+            var seen = new System.Collections.Generic.HashSet<string>();
+            bool lettersOk = true;
+            for (int k = 0x41; k <= 0x5A; k++)
+            {
+                var picture = KeyPictures.For(k);
+                lettersOk &= seen.Add(picture.Emoji) && picture.Caption == ((char)k).ToString();
+            }
+            Check(lettersOk, "every letter has its own picture and caption");
+            Check(KeyPictures.For(0x41).Emoji == "\U0001F34E" && KeyPictures.For(0x70).Emoji.Length > 0, "A is an apple, and function keys still get a picture");
+            Check(EmojiArt.Get("\U0001F34E") != null && EmojiArt.Get("\U0001F34E").Width > 0, "emoji are drawn in color from the system emoji font");
+            bool allDraw = true;
+            for (int k = 0x41; k <= 0x5A; k++) allDraw &= EmojiArt.Get(KeyPictures.For(k).Emoji) != null;
+            for (int k = 0x30; k <= 0x39; k++) allDraw &= EmojiArt.Get(KeyPictures.For(k).Emoji) != null;
+            Check(allDraw, "every letter and digit picture has a colored drawing");
 
             var lite = new Sensors().Read(false);
             Check(lite.Lite && lite.RamTotal > 0 && lite.CpuName == null, "the light reading has memory only");

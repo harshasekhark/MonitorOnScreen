@@ -82,6 +82,13 @@
             <TextBlock x:Name="IconValue" Text="--" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center"/>
           </StackPanel>
         </Border>
+        <!-- Hovering this little handle does not open the panel, so the icon can be moved around. -->
+        <Border x:Name="MoveGrip" Width="20" Height="20" CornerRadius="10" Margin="-5,-5,0,0"
+                HorizontalAlignment="Left" VerticalAlignment="Top" Background="{DynamicResource AccentBrush}"
+                Cursor="SizeAll" ToolTip="Drag to move. Hovering here will not open the panel.">
+          <TextBlock Text="✥" FontFamily="Segoe UI Symbol" FontSize="12" Foreground="{DynamicResource PanelBrush}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
       </Grid>
     </Border>
 
@@ -163,6 +170,7 @@
             <TextBlock Style="{StaticResource Heading}" Text="Child lock"/>
             <TextBlock x:Name="MinutesText"/>
             <Slider x:Name="MinutesSlider" Minimum="5" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True"/>
+            <CheckBox x:Name="KeyPicturesBox" Content="Show a picture for each key pressed while locked" Margin="0,6,0,0"/>
           </StackPanel>
 
           <StackPanel x:Name="ShortcutsPanel" Visibility="Collapsed">

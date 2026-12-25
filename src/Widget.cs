@@ -24,9 +24,11 @@ namespace MonitorOnScreen
 
         public readonly Window Window;
         public KeyboardLock Keyboard { get { return keyboard; } }
+        public KeyPops Pops { get { return pops; } }
         public bool IsExpanded { get { return expanded && !closing; } }
         readonly Settings settings;
         readonly KeyboardLock keyboard = new KeyboardLock();
+        readonly KeyPops pops = new KeyPops();
         readonly DispatcherTimer second = new DispatcherTimer();
         readonly DispatcherTimer collapse = new DispatcherTimer();
         readonly DispatcherTimer hold = new DispatcherTimer();
@@ -93,7 +95,10 @@ namespace MonitorOnScreen
                 collapse.Stop();
                 Collapse();
             };
-            Window.MouseEnter += (s, e) => { collapse.Stop(); if (!keepMinimized) Expand(); };
+            var grip = Find<Border>("MoveGrip");
+            Window.MouseEnter += (s, e) => { collapse.Stop(); if (!keepMinimized && !(grip.IsVisible && grip.IsMouseOver)) Expand(); };
+            // Leaving the handle onto the rest of the icon opens it like any other hover.
+            grip.MouseLeave += (s, e) => { if (!expanded && !dragging && !keepMinimized && Window.IsMouseOver) { collapse.Stop(); Expand(); } };
             Window.MouseLeave += (s, e) => { if (!closing) keepMinimized = false; collapse.Start(); };
             Window.MouseLeftButtonDown += Drag;
 
@@ -135,6 +140,9 @@ namespace MonitorOnScreen
             lockButton.MouseLeave += (s, e) => hold.Stop();
             lockButton.Click += (s, e) => { if (!keyboard.Locked && !lockedAtPress) Lock(); lockedAtPress = false; };
 
+            Check("KeyPicturesBox", settings.KeyPictures, on => { settings.KeyPictures = on; if (!on) pops.CloseAll(); });
+            // Only a message is queued here: the keyboard hook must return at once.
+            keyboard.KeyPressed += key => { if (settings.KeyPictures) Window.Dispatcher.BeginInvoke(new Action<int>(pops.Show), System.Windows.Threading.DispatcherPriority.Background, key); };
             keyboard.EmergencyUnlock += () => Window.Dispatcher.BeginInvoke(new Action(Unlock));
 
             second.Interval = TimeSpan.FromSeconds(1);
@@ -563,6 +571,9 @@ namespace MonitorOnScreen
             if (e.ButtonState != MouseButtonState.Pressed) return;
             for (var node = e.OriginalSource as DependencyObject; node != null; node = (node is Visual ? VisualTreeHelper.GetParent(node) : null))
                 if (node is Slider || node is TextBoxBase || node is ScrollBar) return;   // these must not move the window
+            bool onGrip = false;
+            for (var node = e.OriginalSource as DependencyObject; node != null; node = (node is Visual ? VisualTreeHelper.GetParent(node) : null))
+                if (node == Find<Border>("MoveGrip")) onGrip = true;
             dragging = true;
             double left = Window.Left, top = Window.Top;
             Window.DragMove();
@@ -575,7 +586,7 @@ namespace MonitorOnScreen
                     : new Point(Window.Left, Window.Top);
                 SavePosition();
             }
-            else if (!expanded || closing)
+            else if (!onGrip && (!expanded || closing))
             {
                 keepMinimized = false;   // a click on the icon opens it again
                 Expand();
@@ -760,6 +771,7 @@ namespace MonitorOnScreen
 
         void Lock()
         {
+            if (settings.KeyPictures) KeyPops.Warm();
             try { keyboard.Lock(settings.LockMinutes); }
             catch (System.ComponentModel.Win32Exception e)
             {
@@ -771,6 +783,7 @@ namespace MonitorOnScreen
         void Unlock()
         {
             keyboard.Unlock();
+            pops.CloseAll();
             hold.Stop();
             UpdateLock();
         }

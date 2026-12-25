@@ -31,6 +31,10 @@ namespace MonitorOnScreen
         readonly bool[] heldAtLock = new bool[256];   // keys already down when the lock began
 
         public event Action EmergencyUnlock;
+        // Raised from the hook for each fresh key press (not for auto-repeat) with the virtual key code.
+        // Handlers must return quickly: the hook runs on the interface thread and Windows times it out.
+        public event Action<int> KeyPressed;
+        readonly bool[] isDown = new bool[256];
 
         public KeyboardLock() { proc = Callback; }
 
@@ -50,6 +54,7 @@ namespace MonitorOnScreen
             deadline = GetTickCount64() + (ulong)minutes * 60000UL;
             if (Locked) return;
             ctrl = alt = false;
+            Array.Clear(isDown, 0, isDown.Length);
             for (int k = 1; k < 256; k++) heldAtLock[k] = (GetAsyncKeyState(k) & 0x8000) != 0;
             using (var module = Process.GetCurrentProcess().MainModule)
                 hook = SetWindowsHookEx(13 /* WH_KEYBOARD_LL */, proc, GetModuleHandle(module.ModuleName), 0);
@@ -88,6 +93,13 @@ namespace MonitorOnScreen
                 var handler = EmergencyUnlock;
                 if (handler != null) handler();
                 return (IntPtr)1;
+            }
+            if (key > 0 && key < 256)
+            {
+                bool fresh = down && !isDown[key];
+                isDown[key] = down;
+                var pressed = KeyPressed;
+                if (fresh && pressed != null) pressed(key);
             }
             bool held = key > 0 && key < 256 && heldAtLock[key];
             if (!down && held) heldAtLock[key] = false;   // its release goes through once

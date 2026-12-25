@@ -398,5 +398,12 @@ namespace MonitorOnScreen
             int style = GetWindowLong(window, ExStyle);
             SetWindowLong(window, ExStyle, on ? style | NoActivate : style & ~NoActivate);
         }
+
+        // Mouse clicks go straight through to whatever is underneath, and the window stays out of Alt+Tab.
+        public static void ClickThrough(IntPtr window)
+        {
+            const int ExStyle = -20, Transparent = 0x20, ToolWindow = 0x80, NoActivate = 0x08000000;
+            SetWindowLong(window, ExStyle, GetWindowLong(window, ExStyle) | Transparent | ToolWindow | NoActivate);
+        }
     }
 }
